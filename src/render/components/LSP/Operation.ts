@@ -121,7 +121,10 @@ export class LspController {
       this.notify('success', name)
       for (const warning of result.warnings) this.notify('warning', name, warning)
     } catch (error) {
-      state.error = reason(error)
+      // IPC can stringify an Error whose message already names the server.
+      const detail = reason(error).replace(/^Error: /, '')
+      const prefix = `${name}: `
+      state.error = detail.startsWith(prefix) ? detail.slice(prefix.length) : detail
       state.unknown = error instanceof UnknownResult
       this.notify('error', name, state.error)
     } finally {

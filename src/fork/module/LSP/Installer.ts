@@ -94,6 +94,9 @@ export function createInstaller(env: NodeJS.ProcessEnv) {
       'install',
       '--prefix',
       dir,
+      // The manager removes the whole stage, but publishes only its new/ child.
+      '--cache',
+      join(dirname(dir), 'npm-cache'),
       '--global=false',
       '--ignore-scripts',
       '--bin-links',

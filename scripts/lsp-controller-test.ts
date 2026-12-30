@@ -18,6 +18,7 @@ const row: LspItem = {
 const installed: LspItem = { ...row, status: 'installed', version: '1.0.1' }
 const listeners = new Map<string, (key: string, r: Response) => void>()
 const notices: string[] = []
+const errors: string[] = []
 let sent = 0
 const controller = reactive(
   new LspController({
@@ -33,7 +34,8 @@ const controller = reactive(
     off(key) {
       listeners.delete(key)
     },
-    notice(kind) {
+    notice(kind, name, detail) {
+      if (kind === 'error') errors.push(`${name}: ${detail}`)
       notices.push(kind)
       if (kind === 'success') throw new Error('notice failed')
     }
@@ -92,6 +94,18 @@ reply('list--10', { code: 0, data: [row] })
 await remove
 assert.equal(controller.items[0].status, 'missing')
 assert.ok(notices.includes('warning'))
+assert.equal(listeners.size, 0)
+const php = { ...row, id: 'intelephense', name: 'Intelephense' }
+const conflict = controller.change('install', php)
+reply('install-intelephense-11', {
+  code: 1,
+  msg: 'Error: Intelephense: installation failed (EEXIST)'
+})
+await tick()
+reply('list--12', { code: 0, data: [php] })
+await conflict
+assert.equal(errors.at(-1), 'Intelephense: installation failed (EEXIST)')
+assert.equal(controller.operations.intelephense.error, 'installation failed (EEXIST)')
 assert.equal(listeners.size, 0)
 console.log(
   'LSP controller: progress, re-entry, duplicates, stale scans, unknown result, retry and cleanup passed'

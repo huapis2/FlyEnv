@@ -21,7 +21,7 @@
     "test:homebrew-upgrade:app-smoke": "tsx scripts/homebrew-upgrade-app-smoke.ts",
     "test:database-operations": "node --import tsx scripts/database-operations-test.ts",
     "test:service-operation": "node --import tsx scripts/service-operation-test.ts",
-    "test:lsp": "node --import tsx scripts/lsp-manager-test.ts && node --import tsx scripts/lsp-update-recovery-test.ts && node --import tsx scripts/lsp-sources-test.ts && node --import tsx scripts/lsp-controller-test.ts && node --import tsx scripts/lsp-platform-test.ts",
+    "test:lsp": "node --import tsx scripts/lsp-manager-test.ts && node --import tsx scripts/lsp-update-recovery-test.ts && node --import tsx scripts/lsp-sources-test.ts && node --import tsx scripts/lsp-npm-cache-test.ts && node --import tsx scripts/lsp-controller-test.ts && node --import tsx scripts/lsp-platform-test.ts",
     "test:renderer-operation-boundaries": "tsx scripts/renderer-operation-boundaries-test.ts",
     "test:language-project-ports": "tsx scripts/language-project-ports-test.ts",
     "test:podman-list": "tsx scripts/podman-list-parse-test.ts",

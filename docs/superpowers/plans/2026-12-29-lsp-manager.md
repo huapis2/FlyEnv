@@ -76,3 +76,10 @@ await pending
 - [x] 隔离测试先复现旧版 Windows 路径经 Shell、首次构建即执行全局清理和重启顺序问题，再验证修复与失败恢复。保留 `FLYENV_PLUGIN_SMOKE`、独立用户目录和非 Windows 启动行为。
 - [x] 直接启动承接原 `electron/cli.js` 的 SIGINT/SIGTERM 转发：开发脚本退出时只等待所属子进程退出，与进行中的替换共用停止动作，不再拉起新实例。停止失败独立报错并以失败码退出，不能扩大目标。已验证正常中断和等待旧进程时中断。
 - [x] `npm run test:dev-runner` 9 项通过，含两个真实 Node 进程的隔离测试。`npm run build-dev-runner`、产物语法、改动 TS 文件类型诊断、ESLint、Prettier 通过。macOS ARM64 临时无窗口 Electron 39.8.10 样本使用实际启动器、回环 Vite 和 esbuild：含空格、单引号与 `&` 的路径在参数与实际 profile 中均匹配；编译失败保留旧实例，修复后仅重启一次，SIGTERM 使子进程退出，启动器返回 143。此项未加载 FlyEnv 业务入口；Windows、Linux 实机验收仍独立待办。
+
+### npm 安装缓存隔离与错误展示（Intelephense）
+
+- 本次授权：为当前用户受管安装 Intelephense、修复源码并重新打包本地 ARM64 版本。不改系统 npm 缓存、权限、编辑器或 Helper。无模块规范例外，不增加持久化、Pinia、共享配置、服务或 IPC。
+- 沿用 `LspController` 从 install/update 请求到终态的单例及同 ID 互斥、200 进度、未知结果不重放和监听清理。Fork 的 `LspManager` 持锁，`Installer` 仅在本次同盘暂存目录内、待发布内容外使用 npm 缓存。仅校验通过的入口和清单可发布；npm 失败保留旧版，缓存随暂存目录清理，清理告警不否定发布。错误仍保留安全错误码，名称只交给通知层展示一次。
+- 验证：本地 npm 样本模拟不可用的继承缓存，覆盖安装、更新、失败后旧版本、缓存清理与报错去重；运行 LSP 及渲染边界回归。临时副本构建 DMG，检查镜像和打包内容，不启动应用或覆盖旧包。
+- [x] macOS ARM64：缓存回归先复现不可用缓存（隔离文件样本 `ENOTDIR`，实际用户缓存为 `EACCES` 被 npm 报为 `EEXIST`），控制器先复现重复名称。修复后真实 npm 回环安装、更新、404 保留旧版和缓存清理通过，六组 LSP、渲染边界、类型检查和改动文件 lint 通过。联网临时安装 Intelephense 1.18.5、重扫和卸载通过；本机受管安装单独保留。只读挂载新 DMG 检查 ARM64 资源、协议 50 和两项打包修复通过，未启动或替换主应用。
