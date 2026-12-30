@@ -53,6 +53,19 @@ const actualDirectIpcIndexPages = walk(componentsDir)
 
 assert.deepEqual(actualDirectIpcIndexPages, legacyDirectIpcIndexPages)
 
+const lspPage = readFileSync(join(componentsDir, 'LSP/Index.vue'), 'utf8')
+const lspController = readFileSync(join(componentsDir, 'LSP/Controller.ts'), 'utf8')
+assert.doesNotMatch(lspPage, /IPC\.|app-fork:|new LspController|defineStore\(/)
+assert.match(lspPage, /controller\.change\(/)
+assert.match(lspController, /reactiveBind\(\s*new LspController/)
+assert.match(lspController, /app-fork:lsp/)
+
+const databasePage = readFileSync(join(componentsDir, 'Mysql/Manage/index.vue'), 'utf8')
+const databaseController = readFileSync(join(componentsDir, 'Mysql/Manage/manage.ts'), 'utf8')
+assert.doesNotMatch(databasePage, /IPC\.send|forkTerminalRequest|databaseRaw\.splice/)
+assert.match(databasePage, /MySQLManage\.backupDatabase\(/)
+assert.match(databaseController, /forkTerminalRequest\(/)
+
 const phpWindowsPage = readFileSync(join(componentsDir, 'PHP/Extension/Windows/index.vue'), 'utf-8')
 const phpWindowsController = readFileSync(
   join(componentsDir, 'PHP/Extension/Windows/controller.ts'),

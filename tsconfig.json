@@ -54,6 +54,7 @@
     "configs/**/*.js",
     "scripts/**/*.ts",
     "scripts/**/*.js",
+    "test/**/*.ts",
     "plugins/**/*.ts",
     "plugins/**/*.tsx",
     "plugins/**/*.vue"

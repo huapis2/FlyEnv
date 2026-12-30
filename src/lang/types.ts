@@ -45,6 +45,7 @@ import type antigravity from './zh/antigravity.json'
 import type copilotCli from './zh/copilot-cli.json'
 import type common from './zh/common.json'
 import type mcp from './zh/mcp.json'
+import type lsp from './zh/lsp.json'
 
 type AppendStringToKeys<T extends object, Prefix extends string = ''> = {
   [K in keyof T]: K extends string
@@ -59,6 +60,7 @@ type AppendStringToKeys<T extends object, Prefix extends string = ''> = {
 }[keyof T]
 
 export type LangKey =
+  | AppendStringToKeys<typeof lsp, 'lsp'>
   | AppendStringToKeys<typeof common, 'common'>
   | AppendStringToKeys<typeof ai, 'ai'>
   | AppendStringToKeys<typeof apache, 'apache'>

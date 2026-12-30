@@ -29,7 +29,7 @@
   import { BrewStore } from '@/store/brew'
   import { formatBytes } from '@/util/Index'
   import type { RuntimeVariant } from '../../shared/types'
-  import { runtimeDirectoryName } from '../../shared/runtime'
+  import { runtimeBackend, runtimeDirectoryName } from '../../shared/runtime'
   import { LlamaCppManager } from '../controller'
   import { LlamaCppT } from '../lang'
   import { escapeNoticeText } from '../notice'
@@ -72,7 +72,7 @@
           const operation = LlamaCppManager.getRuntimeOperation(runtime.path)
           const busy = !!operation && ['starting', 'running'].includes(operation.status)
           return {
-            name: `llama.cpp · ${runtime.flag ?? ''}`,
+            name: `llama.cpp · ${runtimeBackend(runtime)}`,
             url: runtime.path,
             version: runtime.version ?? '',
             installed: true,

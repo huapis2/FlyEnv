@@ -16,6 +16,8 @@ async function run() {
   app.setPath('userData', join(root, 'user'))
   app.setPath('sessionData', join(root, 'user'))
   app.setPath('logs', join(root, 'logs'))
+  // Electron exposes this hook at runtime but not in its public App type.
+  assert.ok('setAppPath' in app && typeof app.setAppPath === 'function')
   app.setAppPath(process.env.MEMORY_SMOKE_REPO!)
   global.__static = join(process.env.MEMORY_SMOKE_REPO!, 'dist/electron/static')
   await mkdir(join(root, 'user'), { recursive: true })

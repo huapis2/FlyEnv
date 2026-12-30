@@ -38,5 +38,6 @@
   "databaseBackup": "Database backup",
   "backupSaveDirSet": "Save location settings",
   "saveDirError": "Invalid save location",
+  "requestTimeout": "Database request timed out. The result is unknown. Check the instance before retrying.",
   "backupFail": "{database} backup failed, error: {error}"
 }

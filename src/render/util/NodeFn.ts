@@ -238,7 +238,7 @@ export const toml = {
 
 /** 文件写入/严格读取的结果桥：保留 UAC 错误类型，不把 false/错误对象当成功数据。 */
 type FileIPCFailure = { code: 1; msg?: string; errorCode?: string }
-const throwFileIPCFailure = (response: FileIPCFailure): never => {
+function throwFileIPCFailure(response: FileIPCFailure): never {
   const privilegeError = appHelperErrorFromIPC(response)
   if (privilegeError) throw privilegeError
   throw Object.assign(new Error(response.msg ?? 'File operation failed'), {

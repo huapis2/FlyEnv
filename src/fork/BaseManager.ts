@@ -32,6 +32,7 @@ class BaseManager {
   Java: any
   Tomcat: any
   App: any
+  LSP: any
   GoLang: any
   RabbitMQ: any
   Python: any
@@ -715,6 +716,9 @@ class BaseManager {
         this.Kimi = res.default
       }
       doRun(this.Kimi)
+    } else if (module === 'lsp') {
+      this.LSP ??= (await import('./module/LSP')).default
+      doRun(this.LSP)
     } else if (module === 'claudeCode') {
       if (!this.ClaudeCode) {
         const res = await import('./module/ClaudeCode')

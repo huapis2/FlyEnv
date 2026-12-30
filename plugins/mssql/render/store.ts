@@ -98,7 +98,7 @@ export class MssqlPluginManager {
   repairingPermissions: Record<string, boolean> = {}
 
   canRepairPermissions(version: SoftInstalled): boolean {
-    return window.Server.isWindows && canRepairWindowsPermissions(version as any)
+    return window.Server.isWindows === true && canRepairWindowsPermissions(version)
   }
 
   isRepairingPermissions(version: SoftInstalled): boolean {

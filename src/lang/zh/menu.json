@@ -18,6 +18,7 @@
   "helperInstalling": "帮助程序正在安装, 请稍候",
   "waitHelper": "帮助程序正在启动, 请稍候",
   "helperInstallFailTips": "帮助程序安装失败。",
+  "helperSignedBuildRequired": "此版本缺少 macOS 应用签名，无法安装或更新系统帮助程序。请使用同版本的官方签名版 FlyEnv 修复帮助程序。已有且兼容的帮助程序仍可使用。",
   "helperInstallSuccessTips": "帮助程序安装成功",
   "helperInstallTitle": "安装帮助程序"
 }

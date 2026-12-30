@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { stoppedPids } from './helpers/stopped-pids'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
@@ -169,7 +170,7 @@ try {
     // A bad display/configuration port must not block stopping the already identified tree.
     await writeFile(envFile, 'N8N_PORT=invalid\n')
     const stopped = await n8n.stopService(liveVersion, { processList, reason: 'stop' })
-    assert.deepEqual(new Set(stopped['APP-Service-Stop-PID']), new Set(targets))
+    assert.deepEqual(new Set(stoppedPids(stopped)), new Set(targets))
     const finalList = await fetchStopProcessListLocal()
     assert.equal(
       finalList.some((item) => targets.includes(item.PID)),
@@ -209,7 +210,7 @@ try {
       processList: quitList,
       reason: 'quit'
     })
-    assert.deepEqual(new Set(quitResult['APP-Service-Stop-PID']), new Set(quitTargets))
+    assert.deepEqual(new Set(stoppedPids(quitResult)), new Set(quitTargets))
     const afterQuit = await fetchStopProcessListLocal()
     assert.equal(
       afterQuit.some((item) => quitTargets.includes(item.PID)),

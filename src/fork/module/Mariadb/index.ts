@@ -1,4 +1,4 @@
-import { configureAccountSession } from '../Mysql/AccountSession'
+import { configureAccountSession, resetLocalPassword } from '../Mysql/AccountSession'
 import { macPortsInstallBase } from '../Mysql/MacPortsResources'
 import { createRequire } from 'node:module'
 import { join, basename, dirname, isAbsolute, resolve as resolvePath } from 'path'
@@ -889,9 +889,9 @@ datadir=${dataDir}`
           }
           on(I18nT('fork.postgresqlInit', { dir: dataDir }))
           resolve(res)
-        } catch {
+        } catch (error) {
           await unlinkDirOnFail()
-          reject(e)
+          reject(error)
         }
       } else {
         doStart().then(resolve).catch(reject)
@@ -1033,58 +1033,24 @@ datadir=${dataDir}`
         console.log('MariaDB password change start failed')
         return reject(new Error('MariaDB password change could not start the service'))
       }
-      await waitTime(1000)
-
-      if (isWindows()) {
-        const bin = join(dirname(version.bin), 'mariadb.exe')
-        try {
-          await execPromise(
-            `"${bin}" -u root --protocol=pipe -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'localhost' IDENTIFIED BY '${password}';FLUSH PRIVILEGES;"`
-          )
-        } catch {
-          console.log('MariaDB password update failed for localhost')
-        }
-        try {
-          await execPromise(
-            `"${bin}" -u root --protocol=pipe -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'127.0.0.1' IDENTIFIED BY '${password}';FLUSH PRIVILEGES;"`
-          )
-        } catch {
-          console.log('MariaDB password update failed for loopback')
-        }
-      } else {
-        const bin = join(dirname(version.bin), 'mariadb')
-        const v = version?.version?.split('.')?.slice(0, 2)?.join('.') ?? ''
-        const m = join(global.Server.MariaDBDir!, `my-${v}.cnf`)
-        const content = existsSync(m) ? await readFile(m, 'utf8') : ''
-        const socket = getMariaDBMaintenanceSocket(
-          getMariaDBSocket(iniParse(content)),
-          version.version!
-        )
-
-        try {
-          await execPromise(
-            `"${bin}" -u root --protocol=socket --socket="${socket}" -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'localhost' IDENTIFIED BY '${password}';FLUSH PRIVILEGES;"`
-          )
-        } catch {
-          console.log('MariaDB password update failed for localhost')
-        }
-        try {
-          await execPromise(
-            `"${bin}" -u root --protocol=socket --socket="${socket}" -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'127.0.0.1' IDENTIFIED BY '${password}';FLUSH PRIVILEGES;"`
-          )
-        } catch {
-          console.log('MariaDB password update failed for loopback')
-        }
-      }
-
-      version.rootPassword = password
-      try {
-        // 复用含精确 defaults-file 归属的模块停止，不能走 Base 的宽泛路径或吞掉停止失败。
-        await this._stopServer(version)
-      } catch (error) {
-        return reject(error)
-      }
-
+      await resetLocalPassword(
+        async () => {
+          await waitTime(1000)
+          let socketPath = '\\\\.\\pipe\\MySQL'
+          if (!isWindows()) {
+            const v = version.version!.split('.').slice(0, 2).join('.')
+            const file = join(global.Server.MariaDBDir!, `my-${v}.cnf`)
+            const config = iniParse((await readFile(file, 'utf8')).toString())
+            socketPath = getMariaDBMaintenanceSocket(getMariaDBSocket(config), version.version!)
+          }
+          return createConnection({ user: 'root', socketPath, charset: 'utf8mb4_general_ci' })
+        },
+        () => this._stopServer(version),
+        user,
+        password,
+        'native'
+      )
+      if (user === 'root') version.rootPassword = password
       resolve(true)
     })
   }

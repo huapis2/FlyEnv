@@ -78,7 +78,6 @@
   import IPC from '@/util/IPC'
   import { MessageError } from '@/util/Element'
   import { ElMessage } from 'element-plus'
-  import type { TableInstance } from 'element-plus'
   import { I18nT } from '@lang/index'
   import { join } from '@/util/path-browserify'
   import { shell, fs } from '@/util/NodeFn'
@@ -94,7 +93,7 @@
   const props = defineProps<{
     item: ProjectItem
   }>()
-  const table = ref<TableInstance>()
+  const table = ref<{ getSelectionRows(): Dependency[] }>()
   const index = ref(1)
 
   const packageJson = asyncComputed(async () => {

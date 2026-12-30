@@ -26,9 +26,11 @@
   import ToolVM from '@/components/Log/tool.vue'
   import { LlamaCppManager } from '../controller'
 
+  type LogFile = { name: string; path: string; exists: boolean }
+
   const log = ref()
   const logFile = ref('')
-  const files = ref<Array<{ name: string; path: string; exists: boolean }>>([])
+  const files = ref<LogFile[]>([])
   const currentVersion = computed(() => BrewStore().currentVersion('llama-cpp'))
   let generation = 0
   watch(
@@ -38,10 +40,10 @@
       logFile.value = ''
       files.value = []
       if (!version) return
-      const listed = await LlamaCppManager.request<typeof files.value>(
+      const listed = await LlamaCppManager.request<LogFile[]>(
         'listLogFiles',
         JSON.parse(JSON.stringify(version))
-      ).catch(() => [])
+      ).catch((): LogFile[] => [])
       if (requestGeneration !== generation) return
       files.value = listed
       logFile.value =

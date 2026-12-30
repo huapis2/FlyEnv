@@ -19,6 +19,13 @@ type ForkPromiseResType = ForkPromise<{
   stderr: string
 }>
 
+// Only close guarantees all output has been consumed. A signal has no exit code.
+function exitError(code: number | null, signal: NodeJS.Signals | null, stderr: string) {
+  return new Error(
+    signal ? `Process terminated by ${signal}` : stderr || `Process exited with code ${code}`
+  )
+}
+
 type SpawnPromiseWithEnvTiming = {
   onEnvSync?: (durationMs: number) => void
   onSpawn?: (durationMs: number) => void
@@ -88,19 +95,19 @@ export function execPromiseSudo(
     }
 
     let exit = false
-    const onEnd = async (code: number | null) => {
+    const onEnd = async (code: number | null, signal: NodeJS.Signals | null) => {
       if (exit) return
       exit = true
       if (shFile && existsSync(shFile)) {
         await remove(shFile)
       }
-      if (!code) {
+      if (code === 0 && signal === null) {
         resolve({
           stdout: Buffer.concat(stdout).toString().trim(),
           stderr: Buffer.concat(stderr).toString().trim()
         })
       } else {
-        reject(new Error(Buffer.concat(stderr).toString().trim()))
+        reject(exitError(code, signal, Buffer.concat(stderr).toString().trim()))
       }
     }
     const onPassword = (data: Uint8Array) => {
@@ -124,7 +131,6 @@ export function execPromiseSudo(
       exit = true
       reject(err)
     })
-    child?.on('exit', onEnd)
     child?.on('close', onEnd)
   })
 }
@@ -182,23 +188,22 @@ export const spawnPromise = (
     })
 
     let exit = false
-    const onEnd = async (code: number | null) => {
+    const onEnd = async (code: number | null, signal: NodeJS.Signals | null) => {
       if (exit) return
       exit = true
-      if (!code) {
+      if (code === 0 && signal === null) {
         resolve({
           stdout: Buffer.concat(stdout).toString().trim(),
           stderr: Buffer.concat(stderr).toString().trim()
         })
       } else {
-        reject(new Error(Buffer.concat(stderr).toString().trim()))
+        reject(exitError(code, signal, Buffer.concat(stderr).toString().trim()))
       }
     }
     cp.on('error', (err: Error) => {
       exit = true
       reject(err)
     })
-    cp.on('exit', onEnd)
     cp.on('close', onEnd)
   })
 }
@@ -252,7 +257,7 @@ export const spawnPromiseWithEnv = (
     })
 
     let exit = false
-    const onEnd = async (code: number | null) => {
+    const onEnd = async (code: number | null, signal: NodeJS.Signals | null) => {
       if (exit) return
       exit = true
       const stdoutText = Buffer.concat(stdout).toString()
@@ -265,13 +270,13 @@ export const spawnPromiseWithEnv = (
           stderrBytes: Buffer.byteLength(stderrText)
         })
       )
-      if (!code) {
+      if (code === 0 && signal === null) {
         resolve({
           stdout: trimOutput ? stdoutText.trim() : stdoutText,
           stderr: trimOutput ? stderrText.trim() : stderrText
         })
       } else {
-        reject(new Error(trimOutput ? stderrText.trim() : stderrText))
+        reject(exitError(code, signal, trimOutput ? stderrText.trim() : stderrText))
       }
     }
     cp.on('spawn', () => {
@@ -284,7 +289,6 @@ export const spawnPromiseWithEnv = (
       )
       reject(err)
     })
-    cp.on('exit', onEnd)
     cp.on('close', onEnd)
   })
 }
@@ -320,23 +324,22 @@ export const spawnPromiseWithStdin = (
     })
 
     let exit = false
-    const onEnd = async (code: number | null) => {
+    const onEnd = async (code: number | null, signal: NodeJS.Signals | null) => {
       if (exit) return
       exit = true
-      if (!code) {
+      if (code === 0 && signal === null) {
         resolve({
           stdout: Buffer.concat(stdout).toString().trim(),
           stderr: Buffer.concat(stderr).toString().trim()
         })
       } else {
-        reject(new Error(Buffer.concat(stderr).toString().trim()))
+        reject(exitError(code, signal, Buffer.concat(stderr).toString().trim()))
       }
     }
     cp.on('error', (err: Error) => {
       exit = true
       reject(err)
     })
-    cp.on('exit', onEnd)
     cp.on('close', onEnd)
   })
 }

@@ -1,3 +1,4 @@
+import { currentServiceStop, requestServiceStop } from '@/core/ServiceStop'
 import type { CustomerModuleExecItem, CustomerModuleItem } from '@/core/Module'
 import { computed, reactive, watch } from 'vue'
 import { MessageError, MessageSuccess } from '@/util/Element'
@@ -22,8 +23,47 @@ const ModuleDefaultIcon = `<svg viewBox="0 0 1024 1024" version="1.1" xmlns="htt
 </svg>`
 
 // 运行中的 Promise 留在模块局部，不成为自定义服务对象的可枚举字段并混入 IPC JSON。
-const stopOperations = new WeakMap<object, Promise<boolean | string>>()
 const startOperations = new WeakMap<object, Promise<boolean | string>>()
+
+function stopCustomerService(
+  item: ModuleCustomerExecItem,
+  interactive: boolean
+): Promise<boolean | string> {
+  return new Promise<boolean | string>((resolve) => {
+    if (!item.run) {
+      return resolve(true)
+    }
+    item.running = true
+    item.run = false
+    const finishPending = beginServiceStatusPending('module-customer')
+    void forkTerminalRequest(
+      `${interactive ? 'app-fork' : 'app-fork-background'}:module-customer`,
+      ['stopService', item.pid],
+      I18nT('setup.windowsPrivilege.timeout')
+    )
+      .then((result: any) => {
+        finishPending()
+        noteServiceStatusRevision('module-customer', result?.serviceStatusRevision)
+        if (result?.code !== 0) {
+          item.run = true
+          item.running = false
+          resolve(result?.msg ?? 'Operation failed')
+          return
+        }
+        item.run = false
+        item.pid = ''
+        item.running = false
+        resolve(true)
+      })
+      .catch((error) => {
+        finishPending()
+        // 超时/同步发送异常是未知停止结果；保留 PID 与 run，让用户仍能重试或退出清理。
+        item.run = true
+        item.running = false
+        resolve(error instanceof Error ? error.message : String(error))
+      })
+  })
+}
 
 class ModuleCustomerExecItem implements CustomerModuleExecItem {
   command: string = ''
@@ -61,61 +101,9 @@ class ModuleCustomerExecItem implements CustomerModuleExecItem {
 
   /** 自定义服务停止同样保留进度与失败时的 PID，禁止取消 UAC 后误报已停止。 */
   stop(interactive = true, waitForStart = true) {
-    const current = stopOperations.get(this)
-    // 首次 stop 会先置 run=false；重复调用仍须等待同一终态，不能提前让版本切换继续。
-    if (current) return current
-    const task = waitForStart ? this.stopAfterStart(interactive) : this.stopInternal(interactive)
-    const pending = task.finally(() => {
-      if (stopOperations.get(this) === pending) stopOperations.delete(this)
-    })
-    stopOperations.set(this, pending)
-    return pending
-  }
-
-  private async stopAfterStart(interactive: boolean): Promise<boolean | string> {
-    const starting = startOperations.get(this)
-    if (starting) {
-      const started = await starting
-      if (started !== true) return started
-    }
-    return this.stopInternal(interactive)
-  }
-
-  private stopInternal(interactive: boolean): Promise<boolean | string> {
-    return new Promise<boolean | string>((resolve) => {
-      if (!this.run) {
-        return resolve(true)
-      }
-      this.running = true
-      this.run = false
-      const finishPending = beginServiceStatusPending('module-customer')
-      void forkTerminalRequest(
-        `${interactive ? 'app-fork' : 'app-fork-background'}:module-customer`,
-        ['stopService', this.pid],
-        I18nT('setup.windowsPrivilege.timeout')
-      )
-        .then((result: any) => {
-          finishPending()
-          noteServiceStatusRevision('module-customer', result?.serviceStatusRevision)
-          if (result?.code !== 0) {
-            this.run = true
-            this.running = false
-            resolve(result?.msg ?? 'Operation failed')
-            return
-          }
-          this.run = false
-          this.pid = ''
-          this.running = false
-          resolve(true)
-        })
-        .catch((error) => {
-          finishPending()
-          // 超时/同步发送异常是未知停止结果；保留 PID 与 run，让用户仍能重试或退出清理。
-          this.run = true
-          this.running = false
-          resolve(error instanceof Error ? error.message : String(error))
-        })
-    })
+    return requestServiceStop(this, waitForStart ? startOperations.get(this) : undefined, () =>
+      stopCustomerService(this, interactive)
+    )
   }
 
   /** 列表重启必须先确认旧 PID 已停；失败时把实际错误留给 UI 展示。 */
@@ -130,7 +118,7 @@ class ModuleCustomerExecItem implements CustomerModuleExecItem {
     const current = startOperations.get(this)
     if (current) return current
     const task = async () => {
-      const stopping = stopOperations.get(this)
+      const stopping = currentServiceStop(this)
       if (stopping) {
         const stopped = await stopping
         if (stopped !== true) return stopped

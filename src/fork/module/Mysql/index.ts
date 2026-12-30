@@ -1,4 +1,4 @@
-import { configureAccountSession } from './AccountSession'
+import { configureAccountSession, resetLocalPassword } from './AccountSession'
 import { macPortsInstallBase } from './MacPortsResources'
 import { join, basename, dirname, isAbsolute, resolve as resolvePath } from 'path'
 import { execFile } from 'node:child_process'
@@ -27,7 +27,6 @@ import {
   writeFile,
   chmod,
   remove,
-  spawnPromise,
   readFile
 } from '../../Fn'
 import { serviceStartSpawn } from '../../util/ServiceStart'
@@ -37,13 +36,11 @@ import { isWindows, pathFixedToUnix } from '@shared/utils'
 import { ProcessListByExactPid, fetchLoopbackListeningPids } from '@shared/Process'
 import { StopProcessListFetch } from '@shared/StopProcessList'
 import { isReadableServiceStopRoot } from '@shared/ProcessSnapshot'
-import { EOL } from 'os'
 import { createConnection } from 'mysql2/promise'
 import type { Connection } from 'mysql2/promise'
 import { parse as iniParse } from 'ini'
 import { compareVersions } from '@shared/compare-versions'
 import { dumpDatabases } from './DatabaseDump'
-import EnvSync from '@shared/EnvSync'
 
 const execFileAsync = promisify(execFile)
 
@@ -89,6 +86,11 @@ const getMysqlMaintenanceSocket = (socket: string, version: string) => {
     : `${socket}.${version}.sock`
 }
 
+type MysqlGroupStartResult = {
+  'APP-Service-Start-PID': string
+  'APP-Service-Stop-PID': string[]
+}
+
 class Mysql extends Base {
   constructor() {
     super()
@@ -114,11 +116,11 @@ class Mysql extends Base {
 
   startService(version: SoftInstalled, options?: { group?: MysqlGroupItem }) {
     if (!options?.group) return super.startService(version)
+    const group = { ...options.group, version: { ...options.group.version } }
     return new ForkPromise(async (resolve, reject, on) => {
-      const group = { ...options.group, version: { ...options.group.version } }
       const configPath = join(global.Server.MysqlDir!, `group/my-group-${group.id}.cnf`)
       try {
-        const started: any = await this.startGroupServer(group).on(on)
+        const started = await this.startGroupServer(group).on(on)
         const pid = `${started?.['APP-Service-Start-PID'] ?? ''}`
         if (!/^\d+$/.test(pid) || Number(pid) <= 0) {
           throw new Error('MySQL group start did not return a server PID')
@@ -638,7 +640,7 @@ datadir=${pathFixedToUnix(dataDir)}`
   }
 
   stopGroupService(version: MysqlGroupItem, registeredPid = '') {
-    return new ForkPromise(async (resolve, reject) => {
+    return new ForkPromise<{ 'APP-Service-Stop-PID': string[] }>(async (resolve, reject) => {
       const id = version?.id ?? ''
       const configPath = join(global.Server.MysqlDir!, `group/my-group-${id}.cnf`)
       const pidFile = join(global.Server.MysqlDir!, `group/my-group-${id}.pid`)
@@ -683,8 +685,8 @@ datadir=${pathFixedToUnix(dataDir)}`
   }
 
   startGroupServer(version: MysqlGroupItem) {
-    return new ForkPromise(async (resolve, reject, on) => {
-      const stopped: any = await this.stopGroupService(version)
+    return new ForkPromise<MysqlGroupStartResult>(async (resolve, reject, on) => {
+      const stopped = await this.stopGroupService(version)
       let bin = version.version.bin!
       const id = version?.id ?? ''
       const m = join(global.Server.MysqlDir!, `group/my-group-${id}.cnf`)
@@ -715,93 +717,9 @@ sql-mode=NO_ENGINE_SUBSTITUTION`
       const baseDir = join(global.Server.MysqlDir!, `group`)
       await mkdirp(baseDir)
 
-      const doStart = () => {
-        const execEnv = ''
-        return new Promise(async (resolve, reject) => {
-          if (isWindows()) {
-            const execArgs = [
-              `--defaults-file="${m}"`,
-              `--datadir="${dataDir}"`,
-              `--port="${version.port}"`,
-              `--pid-file="${p}"`,
-              '--user=mysql',
-              '--slow-query-log=ON',
-              `--slow-query-log-file="${s}"`,
-              `--log-error="${e}"`,
-              `--socket="${sock}"`,
-              '--standalone'
-            ].join(' ')
-            try {
-              const res = await serviceStartExecCMD({
-                version: version.version as any,
-                pidPath: p,
-                baseDir,
-                bin,
-                execArgs,
-                execEnv,
-                on,
-                timeToWait: 1000,
-                maxTime: 60
-              })
-              resolve(res)
-              return
-            } catch (e: any) {
-              console.log('-k start err: ', e)
-              reject(e)
-              return
-            }
-          } else {
-            // Foreground `mysqld` (not the `mysqld_safe` wrapper) for serviceStartSpawn.
-            const serverBin = join(dirname(bin), 'mysqld')
-            const params = [
-              `--defaults-file=${m}`,
-              `--datadir=${dataDir}`,
-              `--port=${version.port}`,
-              `--pid-file=${p}`,
-              '--user=mysql',
-              `--slow-query-log-file=${s}`,
-              `--log-error=${e}`,
-              `--socket=${sock}`
-            ]
-            if (version?.version?.flag === 'macports') {
-              params.push(
-                `--lc-messages-dir=/opt/local/share/${basename(version.version.path!)}/english`
-              )
-            }
-
-            try {
-              const res = await serviceStartSpawn({
-                version: version.version as any,
-                pidPath: p,
-                baseDir,
-                bin: serverBin,
-                execArgs: params,
-                on,
-                waitTime: 2000
-              })
-              resolve(res)
-              return
-            } catch (e: any) {
-              console.log('-k start err: ', e)
-              reject(e)
-              return
-            }
-          }
-
-          if (existsSync(p)) {
-            try {
-              await remove(p)
-            } catch {}
-          }
-
-          const startLogFile = join(global.Server.MysqlDir!, `group/start.${id}.log`)
-          const startErrLogFile = join(global.Server.MysqlDir!, `start.error.${id}.log`)
-          if (existsSync(startErrLogFile)) {
-            try {
-              await remove(startErrLogFile)
-            } catch {}
-          }
-          const params = [
+      const doStart = async () => {
+        if (isWindows()) {
+          const execArgs = [
             `--defaults-file="${m}"`,
             `--datadir="${dataDir}"`,
             `--port="${version.port}"`,
@@ -812,48 +730,45 @@ sql-mode=NO_ENGINE_SUBSTITUTION`
             `--log-error="${e}"`,
             `--socket="${sock}"`,
             '--standalone'
-          ]
+          ].join(' ')
+          return serviceStartExecCMD({
+            version: version.version as any,
+            pidPath: p,
+            baseDir,
+            bin,
+            execArgs,
+            execEnv: '',
+            on,
+            timeToWait: 1000,
+            maxTime: 60
+          })
+        }
 
-          const commands: string[] = [
-            '@echo off',
-            'chcp 65001>nul',
-            `cd /d "${dirname(bin!)}"`,
-            `start /B ./${basename(bin!)} ${params.join(' ')} > "${startLogFile}" 2>"${startErrLogFile}"`
-          ]
-
-          command = commands.join(EOL)
-          console.log('command: ', command)
-
-          const cmdName = `start-${id}.cmd`
-          const sh = join(global.Server.MysqlDir!, cmdName)
-          await writeFile(sh, command)
-
-          process.chdir(global.Server.MysqlDir!)
-          try {
-            await EnvSync.sync()
-            await spawnPromise(cmdName, [], {
-              shell: EnvSync.CMDPath || 'cmd.exe',
-              cwd: global.Server.MysqlDir!
-            })
-          } catch (e: any) {
-            console.log('-k start err: ', e)
-            reject(e)
-            return
-          }
-          const res = await this.waitPidFile(p)
-          if (res) {
-            if (res?.pid) {
-              resolve(true)
-              return
-            }
-            reject(new Error(res?.error ?? 'Start Fail'))
-            return
-          }
-          let msg = 'Start Fail'
-          if (existsSync(startLogFile)) {
-            msg = await readFile(startLogFile, 'utf-8')
-          }
-          reject(new Error(msg))
+        // Foreground `mysqld` (not the `mysqld_safe` wrapper) for serviceStartSpawn.
+        const serverBin = join(dirname(bin), 'mysqld')
+        const params = [
+          `--defaults-file=${m}`,
+          `--datadir=${dataDir}`,
+          `--port=${version.port}`,
+          `--pid-file=${p}`,
+          '--user=mysql',
+          `--slow-query-log-file=${s}`,
+          `--log-error=${e}`,
+          `--socket=${sock}`
+        ]
+        if (version.version.flag === 'macports') {
+          params.push(
+            `--lc-messages-dir=/opt/local/share/${basename(version.version.path!)}/english`
+          )
+        }
+        return serviceStartSpawn({
+          version: version.version as any,
+          pidPath: p,
+          baseDir,
+          bin: serverBin,
+          execArgs: params,
+          on,
+          waitTime: 2000
         })
       }
 
@@ -959,7 +874,7 @@ sql-mode=NO_ENGINE_SUBSTITUTION`
 
         await waitTime(500)
         try {
-          const started: any = await doStart()
+          const started = await doStart()
           await waitTime(500)
           await initPassword()
           on(I18nT('fork.postgresqlInit', { dir: dataDir }))
@@ -1107,108 +1022,28 @@ sql-mode=NO_ENGINE_SUBSTITUTION`
         console.log('rootPasswordChange start failed')
         return reject(new Error('MySQL password change could not start the service'))
       }
-      await waitTime(1000)
-
-      if (isWindows()) {
-        const bin = join(dirname(version.bin), 'mysql.exe')
-        if (compareVersions(version.version!, '8.0.0') === 1) {
-          try {
-            await execPromise(
-              `"${bin}" -u root --protocol=pipe -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'localhost' IDENTIFIED WITH caching_sha2_password BY '${password}';FLUSH PRIVILEGES;"`
-            )
-          } catch {
-            console.log('MySQL password update failed for localhost')
+      await resetLocalPassword(
+        async () => {
+          await waitTime(1000)
+          let socketPath = '\\\\.\\pipe\\MySQL'
+          if (!isWindows()) {
+            const v = version.version!.split('.').slice(0, 2).join('.')
+            const file = join(global.Server.MysqlDir!, `my-${v}.cnf`)
+            const config = iniParse((await readFile(file, 'utf8')).toString())
+            socketPath = getMysqlMaintenanceSocket(getMysqlSocket(config), version.version!)
           }
-          try {
-            await execPromise(
-              `"${bin}" -u root --protocol=pipe -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'127.0.0.1' IDENTIFIED WITH caching_sha2_password BY '${password}';FLUSH PRIVILEGES;"`
-            )
-          } catch {
-            console.log('MySQL password update failed for loopback')
-          }
-        } else if (compareVersions(version.version!, '5.7.5') === 1) {
-          try {
-            await execPromise(
-              `"${bin}" -u root --protocol=pipe -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'localhost' IDENTIFIED BY '${password}';FLUSH PRIVILEGES;"`
-            )
-          } catch {
-            console.log('MySQL password update failed for localhost')
-          }
-          try {
-            await execPromise(
-              `"${bin}" -u root --protocol=pipe -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'127.0.0.1' IDENTIFIED BY '${password}';FLUSH PRIVILEGES;"`
-            )
-          } catch {
-            console.log('MySQL password update failed for loopback')
-          }
-        } else {
-          try {
-            await execPromise(
-              `"${bin}" -u root --protocol=pipe -e "FLUSH PRIVILEGES;UPDATE mysql.user SET Password=PASSWORD('${password}') WHERE User='${user}';FLUSH PRIVILEGES;"`
-            )
-          } catch {
-            console.log('MySQL password update failed')
-          }
-        }
-      } else {
-        const bin = join(dirname(version.bin), 'mysql')
-        const v = version?.version?.split('.')?.slice(0, 2)?.join('.') ?? ''
-        const m = join(global.Server.MysqlDir!, `my-${v}.cnf`)
-        const content = existsSync(m) ? await readFile(m, 'utf8') : ''
-        const socket = getMysqlMaintenanceSocket(
-          getMysqlSocket(iniParse(content)),
-          version.version!
-        )
-
-        if (compareVersions(version.version!, '8.0.0') === 1) {
-          try {
-            await execPromise(
-              `"${bin}" -u root --protocol=socket --socket="${socket}" -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'localhost' IDENTIFIED WITH caching_sha2_password BY '${password}';FLUSH PRIVILEGES;"`
-            )
-          } catch {
-            console.log('MySQL password update failed for localhost')
-          }
-          try {
-            await execPromise(
-              `"${bin}" -u root --protocol=socket --socket="${socket}" -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'127.0.0.1' IDENTIFIED WITH caching_sha2_password BY '${password}';FLUSH PRIVILEGES;"`
-            )
-          } catch {
-            console.log('MySQL password update failed for loopback')
-          }
-        } else if (compareVersions(version.version!, '5.7.5') === 1) {
-          try {
-            await execPromise(
-              `"${bin}" -u root --protocol=socket --socket="${socket}" -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'localhost' IDENTIFIED BY '${password}';FLUSH PRIVILEGES;"`
-            )
-          } catch {
-            console.log('MySQL password update failed for localhost')
-          }
-          try {
-            await execPromise(
-              `"${bin}" -u root --protocol=socket --socket="${socket}" -e "FLUSH PRIVILEGES;ALTER USER '${user}'@'127.0.0.1' IDENTIFIED BY '${password}';FLUSH PRIVILEGES;"`
-            )
-          } catch {
-            console.log('MySQL password update failed for loopback')
-          }
-        } else {
-          try {
-            await execPromise(
-              `"${bin}" -u root --protocol=socket --socket="${socket}" -e "FLUSH PRIVILEGES;UPDATE mysql.user SET Password=PASSWORD('${password}') WHERE User='${user}';FLUSH PRIVILEGES;"`
-            )
-          } catch {
-            console.log('MySQL password update failed')
-          }
-        }
-      }
-
-      version.rootPassword = password
-      try {
-        // 复用含精确 defaults-file 归属的模块停止，不能走 Base 的宽泛路径或吞掉停止失败。
-        await this._stopServer(version)
-      } catch (error) {
-        return reject(error)
-      }
-
+          return createConnection({ user: 'root', socketPath, charset: 'utf8mb4_general_ci' })
+        },
+        () => this._stopServer(version),
+        user,
+        password,
+        compareVersions(version.version!, '8.0.0') === 1
+          ? 'sha2'
+          : compareVersions(version.version!, '5.7.5') === 1
+            ? 'native'
+            : 'legacy'
+      )
+      if (user === 'root') version.rootPassword = password
       resolve(true)
     })
   }

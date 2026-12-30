@@ -113,6 +113,7 @@ export enum AppModuleEnum {
   copilotCli = 'copilotCli',
   temporal = 'temporal',
   'temporal-cli' = 'temporal-cli',
+  lsp = 'lsp',
   mcp = 'mcp'
 }
 

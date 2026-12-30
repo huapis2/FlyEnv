@@ -1,5 +1,5 @@
 import { createServer } from 'vite'
-import { spawn, ChildProcess } from 'child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { build } from 'esbuild'
 import _fs from 'fs-extra'
 import _path from 'path'
@@ -10,7 +10,7 @@ import { DoFix } from './fix'
 import { fileURLToPath } from 'node:url'
 import { dirname } from 'node:path'
 import { createRequire } from 'node:module'
-import { ElectronKill, ElectronKillWin } from './electron-process-kill'
+import { ElectronKill } from './electron-process-kill'
 import { isLinux, isMacOS, isWindows } from '../src/shared/utils'
 import { buildLanguageAssets } from './build-language-assets'
 
@@ -22,8 +22,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 
 const { copySync } = _fs
 
-let restart = false
-let electronProcess: ChildProcess | null
+let electronProcess: ChildProcess | null = null
 
 async function launchViteDevServer(openInBrowser = false) {
   const config = openInBrowser ? viteConfig.serveConfig : viteConfig.serverConfig
@@ -34,82 +33,29 @@ async function launchViteDevServer(openInBrowser = false) {
   await server.listen()
 }
 
-let building = false
-const buildCallback: any = []
-
-function buildMainProcess() {
-  return new Promise(async (resolve, reject) => {
-    if (building) {
-      buildCallback.push({
-        resolve,
-        reject
-      })
-      return
-    }
-    building = true
-    try {
-      await DoFix()
-      await buildLanguageAssets({
-        sourceRoot: _path.resolve(__dirname, '../src/lang'),
-        outputRoot: _path.resolve(__dirname, '../dist/electron/static/lang')
-      })
-    } catch (error) {
-      building = false
-      for (const callback of buildCallback.splice(0)) callback.reject(error)
-      reject(error)
-      return
-    }
-    let promise: Promise<any> | undefined
-    if (isMacOS() || isLinux()) {
-      console.log('isMacOS || isLinux !!!')
-      const config = (await import('../configs/esbuild.config')).default
-      promise = Promise.all([
-        build(config.dev),
-        build(config.devFork),
-        ElectronKill(electronProcess)
-      ])
-    } else if (isWindows()) {
-      console.log('isWindows !!!')
-      const config = (await import('../configs/esbuild.config.win')).default
-      promise = Promise.all([build(config.dev), build(config.devFork), ElectronKillWin()])
-    }
-    if (!promise) {
-      building = false
-      buildCallback.forEach((b: any) => {
-        b.reject(new Error('No PLATFORM provided'))
-      })
-      buildCallback.splice(0)
-      reject(new Error('No PLATFORM provided'))
-      return
-    }
-    promise
-      .then(() => {
-        building = false
-        buildCallback.forEach((b: any) => {
-          b.resolve(true)
-        })
-        buildCallback.splice(0)
-        resolve(true)
-      })
-      .catch((e) => {
-        console.log('buildMainProcess error', e)
-        building = false
-        buildCallback.forEach((b: any) => {
-          b.reject(e)
-        })
-        buildCallback.splice(0)
-        reject(e)
-      })
+async function buildMainProcess() {
+  await DoFix()
+  await buildLanguageAssets({
+    sourceRoot: _path.resolve(__dirname, '../src/lang'),
+    outputRoot: _path.resolve(__dirname, '../dist/electron/static/lang')
   })
+  if (!isWindows() && !isMacOS() && !isLinux()) throw new Error('Unsupported platform')
+  const { default: config } = isWindows()
+    ? await import('../configs/esbuild.config.win')
+    : await import('../configs/esbuild.config')
+  // Both builds write to dist. Don't allow a later rebuild to race a pending writer.
+  const results = await Promise.allSettled([build(config.dev), build(config.devFork)])
+  const failures = results.filter((result) => result.status === 'rejected')
+  if (failures.length) {
+    throw new AggregateError(
+      failures.map((result) => result.reason),
+      'FlyEnv build failed'
+    )
+  }
 }
 
-function logPrinter(data: string[]) {
-  let log = '\n'
-
-  data = data.toString().split(/\r?\n/)
-  data.forEach((line) => {
-    log += `  ${line}\n`
-  })
+function logPrinter(data: Buffer) {
+  const log = `\n  ${data.toString().split(/\r?\n/).join('\n  ')}\n`
 
   if (log.includes('EGL Driver message (Error) eglQueryDeviceAttribEXT: Bad attribute.')) {
     return
@@ -128,41 +74,60 @@ function runElectronApp() {
       : []),
     'dist/electron/main.mjs'
   ]
-  electronProcess = spawn('electron', args, {
-    stdio: 'pipe',
-    shell: isWindows()
-  })
-  electronProcess?.stderr?.on('data', (data) => {
-    // console.log('electronProcess error', data.toString())
-    logPrinter(data)
-  })
-
-  electronProcess?.stdout?.on('data', (data) => {
-    logPrinter(data)
-  })
-
-  electronProcess.on('error', (err) => {
-    console.error('electronProcess error: ')
-    console.error(err)
-  })
-
-  electronProcess.on('close', () => {
-    console.log('electronProcess close !!!')
-    if (restart) {
-      restart = false
-      runElectronApp()
-    }
+  // Use the package's native executable, not the Windows .cmd shim or a shell.
+  const child = spawn(require('electron') as string, args, { stdio: 'pipe', shell: false })
+  electronProcess = child
+  child.stderr.on('data', logPrinter)
+  child.stdout.on('data', logPrinter)
+  child.on('error', (error) => console.error('Electron process error:', error))
+  child.once('close', () => {
+    if (electronProcess === child) electronProcess = null
   })
 }
 
-Promise.all([launchViteDevServer(), buildMainProcess()])
-  .then(() => {
-    runElectronApp()
+const viteReady = launchViteDevServer()
+let building = false
+let pending = false
+let shuttingDown = false
+
+// Direct launch bypasses electron/cli.js, including its signal forwarding.
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, async () => {
+    if (shuttingDown) return
+    shuttingDown = true
+    try {
+      await ElectronKill(electronProcess, signal)
+    } catch (error) {
+      console.error('FlyEnv development shutdown failed:', error)
+      process.exit(1)
+    }
+    process.exit(signal === 'SIGINT' ? 130 : 143)
   })
-  .catch((err) => {
-    console.log('vite or build error: ')
-    console.error(err)
-  })
+}
+
+async function rebuild() {
+  if (shuttingDown) return
+  if (building) {
+    pending = true
+    return
+  }
+  building = true
+  do {
+    pending = false
+    try {
+      await viteReady
+      await buildMainProcess()
+      if (pending || shuttingDown) continue
+      await ElectronKill(electronProcess)
+      if (!pending && !shuttingDown) runElectronApp()
+    } catch (error) {
+      console.error('FlyEnv development startup failed:', error)
+    }
+  } while (pending && !shuttingDown)
+  building = false
+}
+
+void rebuild()
 
 // Watch for changes in main files
 let preveMd5 = ''
@@ -183,12 +148,7 @@ const next = (base: string, file?: string | null) => {
     fsWait = true
     preveMd5 = currentMd5
     console.log(`${file} file has been updated`)
-    restart = true
-    buildMainProcess()
-      .then()
-      .catch((err) => {
-        console.error(err)
-      })
+    void rebuild()
     setTimeout(() => {
       fsWait = false
     }, 500)

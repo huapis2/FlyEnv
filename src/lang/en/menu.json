@@ -18,6 +18,7 @@
   "helperInstalling": "Helper program is installing, please wait",
   "waitHelper": "Helper program is starting, please wait",
   "helperInstallFailTips": "Helper program installation failed.",
+  "helperSignedBuildRequired": "This macOS build lacks a signed resource seal and cannot install or update the system helper. Repair it using an officially signed copy of the same FlyEnv version. An existing compatible helper can still be used.",
   "helperInstallSuccessTips": "Helper program installation succeeded",
   "helperInstallTitle": "Install FlyEnv Helper"
 }

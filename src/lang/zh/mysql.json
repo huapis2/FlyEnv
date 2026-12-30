@@ -38,5 +38,6 @@
   "databaseBackup": "数据库备份",
   "backupSaveDirSet": "保存地址设置",
   "saveDirError": "保存地址无效",
+  "requestTimeout": "数据库操作超时，结果未知。请先检查实例状态再重试。",
   "backupFail": "{database}备份失败, 错误: {error}"
 }

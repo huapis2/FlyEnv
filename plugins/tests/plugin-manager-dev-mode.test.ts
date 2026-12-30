@@ -63,7 +63,7 @@ test('development mode does not require the install secret', async () => {
     const manager = new PluginManager({
       pluginsRoot: fixture.pluginsRoot,
       statePath: fixture.statePath,
-      licenseCheck: () => false
+      licenseCheck: async () => false
     })
     await manager.refresh()
     const rendererPlugins = await manager.getRendererPlugins()
@@ -80,7 +80,7 @@ test('installed mode still fails closed when the install secret cannot be decryp
   const manager = new PluginManager({
     pluginsRoot: fixture.pluginsRoot,
     statePath: fixture.statePath,
-    licenseCheck: () => false
+    licenseCheck: async () => false
   })
   await assert.rejects(manager.refresh(), /install secret/i)
 })

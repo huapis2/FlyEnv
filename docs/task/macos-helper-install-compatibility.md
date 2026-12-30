@@ -89,3 +89,54 @@ platforms, including socket and FTP directories previously outside this task's
 scope. See [Unix directory audit](unix-directory-permission-audit.md) for the
 shared structural-only check, Linux installer/alias changes, new-file ACL
 normalization and FTP scratch isolation. Protocol 49 remains unreleased.
+
+## 2026-12-30 · Local Apple Silicon package
+
+- Reproduced `helper_key_missing` with the normal read-only health check. The
+  local build then fails the required production source signature check
+  (`helper_signature_invalid`). A registered launchd job is not proof of health.
+  A local ad-hoc signature does not identify the official publisher. Retain both
+  signature requirements, protocol 50, and all existing authorization boundaries.
+- Packaging owns architecture selection before signing. Exclude foreign 7-Zip
+  binaries and native extension prebuilds. Use FlyEnv's existing universal applet
+  in the packaged `sudo-prompt` dependency without editing installed dependencies.
+  The dependency's callback API and the main process installation lifecycle stay
+  unchanged. No new module state, shared configuration, IPC or service ownership.
+- A missing required executable, incompatible applet or failed resource staging
+  must fail the build/test; never drop a feature or substitute an Intel binary.
+  Inspect the final bundle and verify its DMG separately. Packaging and helper
+  health are independent outcomes; no system installation during these checks.
+- On an explicit repair, AppHelper still checks the running service first. If
+  macOS production resources have no signature seal, stop before the password
+  prompt or terminal, report the signed-build requirement and end the shared
+  install flight. A seal's presence never establishes trust: the production
+  bootstrap must still authenticate the app and helper and verify the protocol.
+  Test duplicate repair, terminal refusal, retry after a healthy service, and
+  signature rejection. No silent development fallback or privilege changes.
+
+Verification: the old package failed the architecture test for x64 7za,
+foreign lock extensions and the i386/x86_64 dependency applet. The rebuilt
+4.21.2 DMG passed `hdiutil verify` and `scripts/macos-package-test.ts` on a
+read-only mount; ASAR and Go helper matched the build outputs. The ARM64 7za
+and native extension ran/loaded locally. The unsealed-package regression
+initially reached the authorization stub and now stops before it. All 13 macOS
+installer checks passed. No live installation, signed-release test or packaged
+app launch was performed. At that point the host returned `helper_key_missing`.
+
+### 2026-12-30 · Read-only follow-up
+
+The normal host `AppHelperCheck()` now passes the authenticated version and
+health checks for protocol 50, including the current account's policy. A sandbox
+run returned `helper_pipe_unreachable`; that result alone did not establish a
+daemon failure. No service installation, repair, or restart was performed.
+
+`release/FlyEnv-4.21.2-arm64.dmg` is distinct from the local build. Its image
+checksum passed. On a read-only mount, the app and embedded helper passed the
+production Developer ID requirements in `AppHelper.ts`, and the sealed protocol
+was 50. The installed helper matches that arm64 binary byte for byte. These are
+checks of the files inside the image, not a signature on the DMG itself.
+
+The signed app failed the architecture inventory: it includes an Intel-only
+`sudo-prompt` dependency applet, x64 7za and other-platform lock prebuilds.
+The rebuilt local app passed the same test. Inventory does not prove which
+component triggered the reported prompt. Neither packaged app was launched.

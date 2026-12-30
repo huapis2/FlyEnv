@@ -144,7 +144,6 @@
   }
 
   const showRootPassword = () => {
-    console.log('showRootPassword item: ', props.item)
     import('./setPassword.vue').then((res) => {
       AsyncComponentShow(res.default, {
         item: props.item,
@@ -245,7 +244,7 @@
   }
 
   onUnmounted(() => {
-    MySQLManage.databaseRaw.splice(0)
+    MySQLManage.releaseDatabase(props.item.bin)
   })
 
   defineExpose({

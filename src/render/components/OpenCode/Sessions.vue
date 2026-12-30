@@ -105,15 +105,8 @@
   import { I18nT } from '@lang/index'
   import { OpenCodeSetup, SessionItem } from './setup'
   import { MoreFilled, VideoPlay, Delete, RefreshLeft } from '@element-plus/icons-vue'
-  import {
-    ElMessageBox,
-    ElPopover,
-    ElButton,
-    ElIcon,
-    ElTooltip,
-    ElCheckbox,
-    type Column
-  } from 'element-plus'
+  import { ElMessageBox, ElPopover, ElButton, ElIcon, ElTooltip, type Column } from 'element-plus'
+  import SessionCheckbox from '@/components/SessionCheckbox.vue'
   import { clipboard } from '@/util/NodeFn'
   import { MessageSuccess } from '@/util/Element'
 
@@ -251,17 +244,15 @@
       width: 52,
       align: 'center',
       headerCellRenderer: () => (
-        <ElCheckbox
+        <SessionCheckbox
           modelValue={allVisibleSelected.value}
           indeterminate={visibleSelectionIndeterminate.value}
-          onClick={(event: Event) => event.stopPropagation()}
           onChange={(selected: boolean) => setVisibleSessionsSelected(selected)}
         />
       ),
       cellRenderer: ({ rowData: row }) => (
-        <ElCheckbox
+        <SessionCheckbox
           modelValue={selectedSessionIds.value.has(row.id)}
-          onClick={(event: Event) => event.stopPropagation()}
           onChange={(selected: boolean) => setSessionSelected(row.id, selected)}
         />
       )

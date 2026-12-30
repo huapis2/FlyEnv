@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { stoppedPids } from './helpers/stopped-pids'
 import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -81,7 +82,7 @@ try {
       }
       const result = await mariadb.stopService(version, { processList: list, reason })
       assert.equal(calls, 1, `must stop the owned tree: ${argument}`)
-      assert.deepEqual(result['APP-Service-Stop-PID'], [101, 102])
+      assert.deepEqual(stoppedPids(result), [101, 102])
       assert.equal(existsSync(mariadb.pidPath), false)
       assert.equal(await readFile(appPidFile, 'utf8'), '301')
       count += 1
@@ -185,7 +186,7 @@ try {
       assert.ok(observed?.COMMAND.includes(`"--defaults-file=${config}"`))
       const liveVersion = { ...version, bin, path: dirname(dirname(bin)), pid }
       const stopped = await mariadb.stopService(liveVersion, { processList, reason: 'quit' })
-      assert.ok(stopped['APP-Service-Stop-PID'].map(String).includes(pid))
+      assert.ok(stoppedPids(stopped).map(String).includes(pid))
       await exited
       const finalList = await fetchStopProcessListLocal()
       assert.equal(

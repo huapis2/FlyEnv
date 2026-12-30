@@ -1,5 +1,6 @@
 import { join, resolve as PathResolve, dirname } from 'node:path'
 import is from 'electron-is'
+import { I18nT } from '@lang/runtime'
 import { appDebugLog, isLinux, isMacOS, isWindows } from '@shared/utils'
 import {
   AppHelperCheck,
@@ -351,6 +352,15 @@ export class AppHelper {
       const account = userInfo()
       const production = is.production()
       const appRoot = PathResolve(global.Server.Static!, '../../../../')
+      // A local unsigned package has no resource seal. Do not request an
+      // administrator password for an install that cannot pass verification.
+      // Presence alone is not trust: the bootstrap still verifies both signatures.
+      if (production && !existsSync(join(appRoot, '../_CodeSignature/CodeResources'))) {
+        throw new AppHelperError(
+          'helper_signature_invalid',
+          I18nT('menu.helperSignedBuildRequired')
+        )
+      }
       const helperFile = global.Server.isArmArch
         ? 'flyenv-helper-darwin-arm64'
         : 'flyenv-helper-darwin-amd64'

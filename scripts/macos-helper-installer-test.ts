@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict'
-import { build } from 'esbuild'
-import { createRequire } from 'node:module'
-import { runInNewContext } from 'node:vm'
 import {
   mkdtempSync,
   mkdirSync,
@@ -16,44 +13,14 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { loadIsolated } from './helpers/load-isolated'
+import * as state from '../src/shared/WindowsHelperState'
+import * as sudoErrors from '../src/shared/SudoError'
 
 assert.equal(process.platform, 'darwin', 'These fixtures require macOS system utilities')
-const require = createRequire(import.meta.url)
 const version = Number(
   readFileSync('src/shared/AppHelperCheck.ts', 'utf8').match(/HelperVersion = (\d+)/)![1]
 )
-const bundle = await build({
-  entryPoints: ['src/main/core/AppHelper.ts'],
-  bundle: true,
-  platform: 'node',
-  format: 'cjs',
-  write: false,
-  plugins: [
-    {
-      name: 'isolate-installation',
-      setup(builder) {
-        builder.onResolve({ filter: /./ }, (args) =>
-          args.kind === 'entry-point' ? undefined : { path: args.path, external: true }
-        )
-      }
-    }
-  ]
-})
-const module = { exports: {} as any }
-runInNewContext(bundle.outputFiles[0].text, {
-  module,
-  exports: module.exports,
-  require(name: string) {
-    if (name.startsWith('node:')) return require(name)
-    if (name === '@shared/AppHelperCheck') return { HelperVersion: version }
-    if (name === '@shared/utils') return { isMacOS: () => true, appDebugLog: async () => {} }
-    return {}
-  },
-  global: {},
-  setTimeout,
-  clearTimeout
-})
-const { macOSHelperBootstrap, buildMacOSHelperInstallCommand } = module.exports
 const quote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`
 const root = mkdtempSync(join(tmpdir(), 'flyenv-helper-installer-'))
 let passed = 0
@@ -77,6 +44,70 @@ try {
   const binary = join(resources, 'helper/flyenv-helper')
   const installer = join(resources, 'helper/flyenv-helper-init.sh')
   const plist = join(resources, 'plist/com.flyenv.helper.plist')
+  const { createAppHelper, macOSHelperBootstrap, buildMacOSHelperInstallCommand } =
+    await loadIsolated(
+      'src/main/core/AppHelper.ts',
+      {
+        'electron-is': { production: () => true },
+        '@shared/utils': {
+          isMacOS: () => true,
+          isWindows: () => false,
+          isLinux: () => false,
+          appDebugLog: async () => {}
+        },
+        '@shared/fs-extra': { existsSync },
+        '@shared/WindowsHelperState': state,
+        '@shared/SudoError': sudoErrors,
+        '@shared/AppHelperCheck': { HelperVersion: version },
+        '@shared/WindowsHelperIdentity': {},
+        './WindowsHelperInstaller': {},
+        '@lang/runtime': { I18nT: (key: string) => key }
+      },
+      {
+        global: {
+          Server: {
+            Static: join(resources, 'app.asar/dist/electron/static'),
+            AppDir: join(root, 'app')
+          }
+        }
+      }
+    )
+  let healthy = false
+  let requests = 0
+  const authorize = async () => {
+    requests++
+    throw new Error('unexpected authorization')
+  }
+  const helper = createAppHelper({
+    appHelperCheck: async () => {
+      if (!healthy) throw new state.AppHelperError('helper_key_missing', 'No installed helper')
+      return true
+    },
+    sudo: authorize
+  })
+  const pending = helper.initHelper()
+  assert.equal(helper.initHelper(), pending)
+  await assert.rejects(pending, {
+    code: 'helper_signature_invalid',
+    message: 'menu.helperSignedBuildRequired'
+  })
+  await assert.rejects(helper.installInTerminal(authorize), { code: 'helper_signature_invalid' })
+  assert.equal(requests, 0)
+  assert.equal(helper.state, 'normal')
+  healthy = true
+  assert.equal(await helper.initHelper(), true)
+  assert.equal(requests, 0)
+  passed++
+  console.log(
+    'PASS unsealed app never prompts for a password; an existing healthy helper is usable'
+  )
+  // A seal only permits reaching the existing signed bootstrap. Never switch
+  // a packaged app to the unsigned developer installer.
+  mkdirSync(join(app, 'Contents/_CodeSignature'), { recursive: true })
+  writeFileSync(join(app, 'Contents/_CodeSignature/CodeResources'), 'fixture')
+  const sealed = await helper.command()
+  assert.ok(sealed.command.includes(`flyenv-helper-bootstrap 'production' ${quote(app)}`))
+  assert.ok(sealed.command.includes('/usr/bin/codesign --verify --deep --strict'))
   const stageParent = join(root, 'private-stage')
   const record = join(root, 'record')
   const verify = join(root, 'verify')

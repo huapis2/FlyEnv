@@ -155,7 +155,7 @@ export function initFlyEnvSH(): ForkPromise<FlyEnvShellInitResult> {
         const gitBashScriptContent = await measureShellInitStep(
           timings,
           'read-git-bash-script',
-          () => readFile(join(global.Server.Static!, 'sh/fly-env.sh'))
+          () => readFile(join(global.Server.Static!, 'sh/fly-env.sh'), 'utf8')
         )
         gitBashState = await measureShellInitStep(timings, 'install-git-bash-hook', () =>
           installGitBashIntegration(

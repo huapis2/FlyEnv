@@ -287,6 +287,7 @@ class Temporal extends Base {
   /** UI 可独立打开，其停止请求仍由模块执行，不影响服务父实例的登记。 */
   companionStopArgs(command: string, pid: string, args: any[]): any[] | undefined {
     if (command === 'startUiServer') return [{ ...args[0], pid }, { uiOnly: true }]
+    return undefined
   }
 
   _stopServer(version: SoftInstalled, ...args: any) {
@@ -317,7 +318,7 @@ class Temporal extends Base {
     })
   }
 
-  private async _stopUiServer(version: SoftInstalled): Promise<string[]> {
+  private async _stopUiServer(_version: SoftInstalled): Promise<string[]> {
     // 伴随服务停止的首次发现共用 main 缓存；启动/open/登记会使启动前旧表失效。
     // 实际结束后的确认仍严格新查，不能用本列表判定最终退出。
     const plist = await StopProcessListFetch()

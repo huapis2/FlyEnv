@@ -12,6 +12,10 @@ import {
 } from '../src/main/core/mcpToolMetadata'
 import { MCPTools } from '../src/main/core/MCPTools'
 
+function assertFlagExcluded(flags: readonly string[], flag: string) {
+  assert.equal(flags.includes(flag), false, `Unexpected module flag: ${flag}`)
+}
+
 assert.equal(isMcpLifecycleFlag('bun'), false)
 assert.equal(isMcpLifecycleFlag('node'), false)
 assert.equal(isMcpLifecycleFlag('dns'), false)
@@ -20,15 +24,15 @@ assert.equal(isMcpLifecycleFlag('nginx'), true)
 assert.equal(isMcpLifecycleFlag('mysql'), true)
 assert.equal(isMcpLifecycleFlag('php'), true)
 
-assert.equal(MCP_LIFECYCLE_FLAGS.includes('bun'), false)
+assertFlagExcluded(MCP_LIFECYCLE_FLAGS, 'bun')
 assert.equal(MCP_INSTALLABLE_FLAGS.includes('bun'), true)
 assert.equal(MCP_INSTALLABLE_FLAGS.includes('mkcert'), true)
-assert.equal(MCP_INSTALLABLE_FLAGS.includes('mcp'), false)
+assertFlagExcluded(MCP_INSTALLABLE_FLAGS, 'mcp')
 assert.equal(isMcpInstallableFlag('bun'), true)
 assert.equal(isMcpInstallableFlag('mcp'), false)
 assert.equal(MCP_QUERYABLE_FLAGS.includes('node'), true)
 assert.equal(MCP_QUERYABLE_FLAGS.includes('pure-ftpd'), true)
-assert.equal(MCP_QUERYABLE_FLAGS.includes('dns'), false)
+assertFlagExcluded(MCP_QUERYABLE_FLAGS, 'dns')
 assert.equal(isMcpQueryableFlag('node'), true)
 assert.equal(isMcpQueryableFlag('dns'), false)
 assert.deepEqual(MCP_DATABASE_FLAGS, [

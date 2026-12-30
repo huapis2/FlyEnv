@@ -1,3 +1,4 @@
+import { currentServiceStop, requestServiceStop } from '@/core/ServiceStop'
 import { computed } from 'vue'
 import type { AllAppModule } from '@/core/type'
 import type { SoftInstalled } from '@shared/app'
@@ -10,7 +11,6 @@ import { beginServiceStatusPending, noteServiceStatusRevision } from '@/util/mcp
 import { I18nT } from '@lang/index'
 
 // 停止 Promise 是瞬时生命周期状态，不放进可被 JSON.stringify 发送到 fork 的服务对象。
-const stopOperations = new WeakMap<object, Promise<string | boolean>>()
 const startOperations = new WeakMap<object, Promise<string | boolean>>()
 const lifecycleTimeoutMs = 360_000
 
@@ -81,7 +81,7 @@ export class ModuleInstalledItem implements SoftInstalled {
           Promise.race([
             (async () => {
               if (!context.active) return timeoutMessage
-              const stopping = stopOperations.get(this)
+              const stopping = currentServiceStop(this)
               if (stopping) {
                 const stopped = await stopping
                 if (stopped !== true) return stopped
@@ -159,24 +159,9 @@ export class ModuleInstalledItem implements SoftInstalled {
 
   /** 只有 fork 成功终态才清 PID；失败恢复 run 状态，进度继续保留监听。 */
   stop(interactive = true, waitForStart = true): Promise<string | boolean> {
-    const current = stopOperations.get(this)
-    // run 会在 IPC 等待期间暂时置 false；必须先返回原 Promise，不能把未完成停止伪装成成功。
-    if (current) return current
-    const task = waitForStart ? this.stopAfterStart(interactive) : this.stopInternal(interactive)
-    const pending = task.finally(() => {
-      if (stopOperations.get(this) === pending) stopOperations.delete(this)
-    })
-    stopOperations.set(this, pending)
-    return pending
-  }
-
-  private async stopAfterStart(interactive: boolean): Promise<string | boolean> {
-    const starting = startOperations.get(this)
-    if (starting) {
-      const started = await starting
-      if (started !== true) return started
-    }
-    return this.stopInternal(interactive)
+    return requestServiceStop(this, waitForStart ? startOperations.get(this) : undefined, () =>
+      this.stopInternal(interactive)
+    )
   }
 
   private async stopInternal(interactive: boolean): Promise<string | boolean> {

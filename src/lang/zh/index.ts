@@ -45,6 +45,7 @@ import antigravity from './antigravity.json'
 import copilotCli from './copilot-cli.json'
 import common from './common.json'
 import mcp from './mcp.json'
+import lsp from './lsp.json'
 export default {
   zh: {
     common,
@@ -55,6 +56,7 @@ export default {
     antigravity,
     copilotCli,
     mcp,
+    lsp,
     cron: cronZH,
     rustfs,
     mkcert,

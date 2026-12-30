@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from 'electron'
 import { readFile, writeFile, rm, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { ForkPluginSnapshot } from '../../src/shared/plugin/PluginRuntime'
 
 const root = process.env.FLYENV_DATA_ROOT!
 app.setPath('userData', join(root, 'user'))
@@ -20,7 +21,8 @@ void app.whenReady().then(async () => {
     const { default: MCPConfigManager } = await import('../../src/main/core/MCPConfigManager')
     const { default: IPCHandler } = await import('../../src/main/core/IPCHandler')
     await mkdir(join(root, 'base'), { recursive: true })
-    ;(global as any).Server = {
+    const server: typeof global.Server & { Plugins: ForkPluginSnapshot } = {
+      ApacheDir: join(root, 'base/server/apache'),
       BaseDir: join(root, 'base'),
       AppDir: root,
       Cache: root,
@@ -28,6 +30,7 @@ void app.whenReady().then(async () => {
       Licenses: '',
       Plugins: {}
     }
+    global.Server = server
     forks = new ForkManager(options.forkFile)
     const config = new MCPConfigManager()
     config.setConfig({
@@ -60,7 +63,7 @@ void app.whenReady().then(async () => {
       }
     })
     await manager.refresh()
-    global.Server.Plugins = manager.getForkSnapshot()
+    server.Plugins = manager.getForkSnapshot()
     registry.replace(manager.getMCPRegistrations())
     const appConfig: any = { getConfig: () => ({}), setConfig: () => {} }
     mcp = new MCPServer(forks, config, appConfig, registry)
@@ -91,7 +94,7 @@ void app.whenReady().then(async () => {
       JSON.stringify({
         ready: true,
         pid: process.pid,
-        dataRoot: global.Server.Plugins['ai-memory'].dataRoot
+        dataRoot: server.Plugins['ai-memory'].dataRoot
       })
     )
     let active = false

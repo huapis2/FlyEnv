@@ -356,6 +356,7 @@ class SamWaf extends Base {
           const zip = join(global.Server.Cache!, samWafAssetFileName(item.version, item))
           return {
             version: item.version,
+            mVersion: item.version.split('.').slice(0, 2).join('.'),
             num: releaseVersionNum(item.version),
             url: item.url,
             zip,
@@ -365,7 +366,7 @@ class SamWaf extends Base {
             downloaded: existsSync(zip),
             installed: existsSync(bin),
             name: `SamWaf-${item.version}`
-          } as OnlineVersionItem
+          }
         })
         resolve(all)
       } catch {

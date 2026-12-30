@@ -18,9 +18,7 @@ async function fixture() {
   await mkdir(data)
   return { root, old, next, data, clean: () => rm(root, { recursive: true, force: true }) }
 }
-const draft = (path: string) => ({
-  scope: 'project' as const,
-  project_path: path,
+const memoryDraft = () => ({
   type: 'fact' as const,
   topic: 'relocation',
   title: 'Retained project identity',
@@ -29,6 +27,12 @@ const draft = (path: string) => ({
   content: 'original',
   source: { kind: 'document' as const, agent: 'test', description: 'Synthetic test data' },
   request_id: randomUUID()
+})
+
+const draft = (path: string) => ({
+  ...memoryDraft(),
+  scope: 'project' as const,
+  project_path: path
 })
 
 test('relocation retains ID, record/history bytes and deletion receipts across restart and backup restore', async () => {
@@ -367,7 +371,7 @@ test('a renamed backup restores into another data root and relinks project memor
   try {
     const projectRecord = await source.run((e) => e.call('store', draft(f.old)))
     const globalRecord = await source.run((e) =>
-      e.call('store', { ...draft(f.old), scope: 'global', project_path: undefined })
+      e.call('store', { ...memoryDraft(), scope: 'global' })
     )
     assert.equal(globalRecord.outcome, 'success')
     const project = (await source.run((e) => e.listProjects())).data![0]

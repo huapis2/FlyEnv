@@ -44,7 +44,14 @@ function fixture(overrides: Partial<MemoryControllerDeps> = {}) {
   }
   const manager = new MemoryController(deps)
   const reply = (index: number, response: any) => calls[index].cb!(calls[index].key, response)
-  return { manager, calls, removed, reply, ids: () => ids }
+  return {
+    manager,
+    calls,
+    removed,
+    reply,
+    ids: () => ids,
+    searchResult: () => manager.searchResult
+  }
 }
 test('connection checks are shared, clear stale readiness on failure and never configure implicitly', async () => {
   let resolve!: (value: any) => void
@@ -219,7 +226,7 @@ test('new search/detail selection wins against older replies; filters and admin 
     data: { outcome: 'success', data: { results: [{ id: 'old' }], truncated: false } }
   })
   await old
-  assert.equal(f.manager.searchResult?.data?.results[0].id, 'new')
+  assert.equal(f.searchResult()?.data?.results[0].id, 'new')
   assert.equal(f.removed.length, 2)
   const detail = f.manager.get({ scope: 'global' }, 'one')
   f.manager.clearDetail()
@@ -654,7 +661,7 @@ test('management caches complete and empty scopes, separates queries, and refres
   assert.equal(f.manager.searchResult?.data?.results[0].id, 'global')
   await f.manager.search({ projectId: 'empty' }, {}, true)
   assert.equal(f.calls.length, 2, 'empty data is cached too')
-  assert.deepEqual(f.manager.searchResult?.data?.results, [])
+  assert.deepEqual(f.searchResult()?.data?.results, [])
   const filtered = f.manager.search(global, { queries: ['other'] }, true)
   f.reply(2, {
     code: 0,
@@ -671,7 +678,7 @@ test('management caches complete and empty scopes, separates queries, and refres
   await fresh
   await f.manager.search(global, { queries: [] }, true)
   assert.equal(f.calls.length, 4)
-  assert.equal(f.manager.searchResult?.data?.results[0].id, 'new')
+  assert.equal(f.searchResult()?.data?.results[0].id, 'new')
 })
 
 test('cached project listing is reused and explicit refresh drains a pre-change listing', async () => {
@@ -738,7 +745,7 @@ test('manual refresh keeps same-query data on failure and does not substitute an
   assert.equal(f.manager.searchResult, undefined)
   f.reply(2, { code: 0, data: { outcome: 'failed', error_code: 'scope_unavailable' } })
   await other
-  assert.equal(f.manager.searchResult?.data, undefined)
+  assert.equal(f.searchResult()?.data, undefined)
 })
 
 test('restore invalidation rejects pre-restore project and memory replies before reusing any cache', async () => {
@@ -776,7 +783,7 @@ test('restore invalidation rejects pre-restore project and memory replies before
   assert.equal(f.calls.length, 6)
   f.reply(5, { code: 0, data: { outcome: 'success', data: { results: [], truncated: false } } })
   await restored
-  assert.deepEqual(f.manager.searchResult?.data?.results, [])
+  assert.deepEqual(f.searchResult()?.data?.results, [])
 })
 
 test('partial deletion and unknown writes invalidate cached data without replaying the mutation', async () => {

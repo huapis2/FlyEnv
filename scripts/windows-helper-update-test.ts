@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
-import { EventEmitter } from 'node:events'
 import fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import type { createConnection } from 'node:net'
+import { Socket } from 'node:net'
 import { createAppHelperChecker, HelperVersion } from '../src/shared/AppHelperCheck'
 import {
   readWindowsHelperTask,
@@ -75,15 +74,11 @@ const checker = createAppHelperChecker({
       binaryMatches: await windowsHelperInstallationMatches(target, expectedVersion)
     }
   },
-  createConnection: (() => {
-    const client = new EventEmitter() as EventEmitter & {
-      write: (value: string, callback: () => void) => void
-      end: () => void
-      destroy: () => void
-    }
-    client.write = (value, callback) => {
+  createConnection: () => {
+    const client = new Socket()
+    client._write = (value, _encoding, callback) => {
       requests++
-      const request = JSON.parse(value)
+      const request = JSON.parse(value.toString())
       callback()
       queueMicrotask(() =>
         client.emit(
@@ -102,13 +97,12 @@ const checker = createAppHelperChecker({
         )
       )
     }
-    client.end = () => queueMicrotask(() => client.emit('end'))
-    client.destroy = () => {}
+    client.once('finish', () => client.emit('end'))
     queueMicrotask(() =>
       pipeAvailable ? client.emit('connect') : client.emit('error', new Error('pipe is stopped'))
     )
     return client
-  }) as typeof createConnection
+  }
 })
 
 try {
@@ -147,7 +141,7 @@ try {
     { helperSha256: '0'.repeat(64) }
   ]) {
     await saveInstallation({ ...installation, ...patch })
-    const before = requests
+    const before: number = requests
     await assert.rejects(checker, { code: 'helper_task_invalid' })
     assert.equal(requests, before, 'invalid installations must fail before RPC')
     await assert.rejects(readWindowsHelperTask(identity, HelperVersion, true), /Refusing to start/)
