@@ -30,7 +30,22 @@ const pyright = async () =>
 try {
   await mkdir(outside)
   await writeFile(join(outside, 'keep'), 'untouched')
-  assert.equal((await manager.list()).length, 11)
+  const rows = await manager.list()
+  assert.equal(rows.filter((row) => row.source !== 'sdk').length, 28)
+  assert.deepEqual(
+    rows
+      .filter((row) => row.source === 'sdk')
+      .map((row) => row.id)
+      .sort(),
+    ['dart-language-server', 'deno-lsp', 'sourcekit-lsp']
+  )
+  const ids = rows.map((row) => row.id)
+  assert.equal(
+    new Set(ids).size,
+    ids.length,
+    'IDs must be unique for operation and lease ownership'
+  )
+  assert.deepEqual(ids.sort(), catalog.catalog.map((item) => item.id).sort())
   assert.equal((await pyright()).status, 'missing')
   assert.deepEqual(await readdir(base), ['outside'])
   for (const bad of ['../outside', '__proto__', 'pyright/..', 'unknown']) {
@@ -55,7 +70,18 @@ try {
   assert.deepEqual((await pyright()).commands[0].args, ['--stdio'])
   await assert.rejects(manager.change('install', 'pyright'))
   await assert.rejects(new LspManager(base, async () => '2.0.0').change('update', 'pyright'))
+  const emptyUpdate = new LspManager(base, async (item, dir) => {
+    await fixture(item, dir)
+    await fs.truncate(join(dir, bin))
+    return '2.0.0'
+  })
+  await assert.rejects(emptyUpdate.change('update', 'pyright'), /Invalid LSP entry/)
+  assert.equal((await pyright()).version, '1.0.0')
   assert.equal(await readFile(join(target, bin), 'utf8'), 'good')
+  await fs.truncate(join(target, bin))
+  const empty = await pyright()
+  assert.equal(empty.status, 'broken')
+  assert.deepEqual(empty.commands, [])
   const gate = Promise.withResolvers<void>()
   const entered = Promise.withResolvers<void>()
   const updating = new LspManager(base, async (item, dir) => {
@@ -69,6 +95,7 @@ try {
   gate.resolve()
   await updating
   assert.equal((await pyright()).version, '2.0.0')
+  assert.equal((await pyright()).status, 'installed')
   const record = join(target, '.flyenv-lsp.json')
   const receipt = await readFile(record, 'utf8')
   await writeFile(record, JSON.stringify({ ...JSON.parse(receipt), id: 'gopls' }))

@@ -107,6 +107,35 @@ await conflict
 assert.equal(errors.at(-1), 'Intelephense: installation failed (EEXIST)')
 assert.equal(controller.operations.intelephense.error, 'installation failed (EEXIST)')
 assert.equal(listeners.size, 0)
+// Neither stale metadata nor a missing dependency hint may enable SDK mutations.
+const sdk: LspItem = { ...row, source: 'sdk', id: 'deno-lsp' }
+const before = sent
+for (const action of ['install', 'update', 'uninstall'] as const) {
+  const request = controller.change(action, action === 'install' ? sdk : { ...sdk, version: '1' })
+  assert.equal(sent, before, 'An external command must never start mutation IPC')
+  await request
+}
+assert.equal(controller.operations[sdk.id], undefined)
+for (const [source, id] of [
+  ['gem', 'ruby-lsp'],
+  ['dotnet', 'csharp-ls']
+] as const) {
+  const item = { ...row, id, source }
+  const install = controller.change('install', item)
+  const key = `install-${id}-${sent}`
+  reply(key, { code: 200, msg: source })
+  assert.deepEqual(controller.operations[id].stages, [source])
+  assert.ok(controller.operations[id].active)
+  await controller.change('install', item)
+  assert.equal(listeners.size, 1)
+  const result = { ...item, status: 'installed', version: '1.0.0' }
+  reply(key, { code: 0, data: { item: result, warnings: [] } })
+  await tick()
+  reply(`list--${sent}`, { code: 0, data: [result] })
+  await install
+  assert.equal(controller.operations[id].active, false)
+  assert.equal(listeners.size, 0)
+}
 console.log(
   'LSP controller: progress, re-entry, duplicates, stale scans, unknown result, retry and cleanup passed'
 )

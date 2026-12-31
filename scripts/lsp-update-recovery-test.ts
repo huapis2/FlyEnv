@@ -54,6 +54,14 @@ if (process.argv[2] === 'worker') {
     }
     const journal = join(root, '.gopls.lock', 'update.json')
     const record = JSON.parse(await fs.readFile(journal, 'utf8'))
+    // Journals from before repair state was recorded require an intact backup.
+    delete record.previousStatus
+    await fs.writeFile(journal, JSON.stringify(record))
+    const saved = join(root, record.stage, 'old', basename(entry))
+    await fs.rename(saved, join(base, 'saved'))
+    assert.equal((await scan()).status, 'unknown')
+    await assert.rejects(fs.stat(target), { code: 'ENOENT' })
+    await fs.rename(join(base, 'saved'), saved)
     const receipt = join(root, record.stage, 'old', '.flyenv-lsp.json')
     const original = await fs.readFile(receipt, 'utf8')
     await fs.writeFile(receipt, JSON.stringify({ ...JSON.parse(original), id: 'pyright' }))
@@ -86,6 +94,18 @@ if (process.argv[2] === 'worker') {
     await fs.rename(target, join(base, 'foreign'))
     await assert.rejects(restart().change('install', 'gopls'))
     assert.equal((await scan()).version, '2.0.0')
+    // An interrupted repair must restore the owned, already broken installation.
+    await fs.rm(entry)
+    assert.equal((await scan()).status, 'broken')
+    crashAfter('old')
+    const restored = await scan()
+    assert.equal(restored.status, 'broken')
+    assert.equal(restored.version, '2.0.0')
+    assert.deepEqual(restored.commands, [])
+    await assert.rejects(fs.stat(journal), { code: 'ENOENT' })
+    await restart().change('update', 'gopls')
+    assert.equal((await scan()).status, 'installed')
+    assert.equal(await fs.readFile(entry, 'utf8'), '3.0.0')
     await restart().change('uninstall', 'gopls')
     assert.equal((await scan()).status, 'missing')
     console.log(

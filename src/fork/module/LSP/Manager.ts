@@ -27,19 +27,31 @@ const info = (path: string) =>
 const text = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 type Installer = (server: ServerSpec, directory: string, progress: Progress) => Promise<string>
-type Requirements = Pick<LspItem, 'requires' | 'missing'>
+type Requirements = Pick<LspItem, 'requires' | 'missing'> & { sdkPath?: string }
 
 // Never use the renderer or the receipt as a source of executable/deletion paths.
-async function verifyEntries(server: ServerSpec, directory: string) {
+async function verifyEntries(server: ServerSpec, directory: string, version: string) {
   const root = await realpath(directory)
-  for (const entry of server.entries) {
+  const {
+    entries,
+    readable = [],
+    executable = []
+  } = (await server.resolveFiles?.(version, directory)) ?? {
+    entries: server.entries
+  }
+  const check = async (entry: string, mode: number) => {
     const file = join(directory, entry)
     const rel = relative(root, await realpath(file))
-    if (isAbsolute(rel) || rel.split(sep)[0] === '..' || !(await stat(file)).isFile()) {
+    if (isAbsolute(rel) || rel.split(sep)[0] === '..') {
       throw new Error(`Invalid LSP entry: ${entry}`)
     }
-    await access(file, constants.X_OK)
+    const info = await stat(file)
+    if (!info.isFile() || !info.size) throw new Error(`Invalid LSP entry: ${entry}`)
+    await access(file, mode)
   }
+  for (const entry of [...entries, ...executable]) await check(entry, constants.X_OK)
+  for (const file of readable) await check(file, constants.R_OK)
+  return entries
 }
 
 export class LspManager {
@@ -64,28 +76,31 @@ export class LspManager {
 
   private row(server: ServerSpec): LspItem {
     const { id, name, language, source } = server
+    const { requires, missing, sdkPath } = this.requirements(server)
+    const detected = source === 'sdk' && sdkPath
     return {
       id,
       name,
       language,
       source,
-      directory: join(this.root, id),
-      commands: [],
-      status: 'missing',
+      directory: source === 'sdk' ? '' : join(this.root, id),
+      commands: detected ? [{ path: sdkPath, args: server.args ?? [] }] : [],
+      status: detected ? 'detected' : 'missing',
       unsupported: source === 'github' && !assetName(id, '0', process.platform, process.arch),
-      ...this.requirements(server)
+      requires,
+      missing
     }
   }
 
-  private installed(server: ServerSpec, version: string): LspItem {
+  private installed(server: ServerSpec, version: string, entries: string[]): LspItem {
     const row = this.row(server)
     return {
       ...row,
       status: 'installed',
       version,
-      commands: server.entries.map((entry) => ({
+      commands: entries.map((entry) => ({
         path: join(row.directory, entry),
-        args: server.source === 'npm' ? ['--stdio'] : []
+        args: server.args ?? (server.source === 'npm' ? ['--stdio'] : [])
       }))
     }
   }
@@ -109,8 +124,8 @@ export class LspManager {
         throw new Error('Invalid FlyEnv installation record')
       }
       row.version = data.version
-      await verifyEntries(server, dir)
-      return this.installed(server, data.version)
+      const entries = await verifyEntries(server, dir, data.version)
+      return this.installed(server, data.version, entries)
     } catch (error) {
       return { ...row, status: row.version ? 'broken' : 'unknown', problem: text(error) }
     }
@@ -139,6 +154,9 @@ export class LspManager {
       !/^[a-zA-Z0-9]{6}$/.test(data.stage.slice(prefix.length)) ||
       typeof data.previous !== 'string' ||
       !data.previous ||
+      (data.previousStatus !== undefined &&
+        data.previousStatus !== 'installed' &&
+        data.previousStatus !== 'broken') ||
       typeof data.next !== 'string' ||
       !data.next
     )
@@ -150,7 +168,8 @@ export class LspManager {
       if (!(await info(stage))?.isDirectory()) throw new Error('Missing LSP recovery directory')
       const backup = join(stage, 'old')
       const old = await this.inspect(server, backup)
-      if (old.version !== data.previous || old.status !== 'installed') {
+      // A repair can start from a broken installation. Older journals require a healthy backup.
+      if (old.version !== data.previous || old.status !== (data.previousStatus ?? 'installed')) {
         throw new Error(`Cannot verify LSP backup: ${backup}`)
       }
       await rename(backup, current.directory)
@@ -163,6 +182,7 @@ export class LspManager {
   }
 
   private async scan(server: ServerSpec): Promise<LspItem> {
+    if (server.source === 'sdk') return this.row(server)
     try {
       const lock = await this.lockDirectory(server.id)
       const journal = join(lock, 'update.json')
@@ -191,7 +211,7 @@ export class LspManager {
 
   async change(action: Action, id: string, progress: Progress = () => {}): Promise<ChangeResult> {
     const server = catalog.find((item) => item.id === id)
-    if (!server || !['install', 'update', 'uninstall'].includes(action))
+    if (!server || server.source === 'sdk' || !['install', 'update', 'uninstall'].includes(action))
       throw new Error('Unknown LSP operation')
     await mkdir(this.root, { recursive: true })
     await this.checkRoot()
@@ -236,9 +256,9 @@ export class LspManager {
       await mkdir(next)
       const version = await this.install(server, next, progress)
       progress('verify')
-      if (!version || !(await lstat(next)).isDirectory())
+      if (typeof version !== 'string' || !version || !(await lstat(next)).isDirectory())
         throw new Error('Invalid LSP installation')
-      await verifyEntries(server, next)
+      const entries = await verifyEntries(server, next, version)
       await writeFile(join(next, marker), JSON.stringify({ owner, id, version }), { flag: 'wx' })
       progress('publish')
       await this.checkRoot()
@@ -255,6 +275,7 @@ export class LspManager {
             id,
             stage: basename(staging),
             previous: before.version,
+            previousStatus: before.status,
             next: version
           }),
           { flag: 'wx' }
@@ -278,7 +299,7 @@ export class LspManager {
         }
         throw error
       }
-      return { item: this.installed(server, version), warnings }
+      return { item: this.installed(server, version, entries), warnings }
     } finally {
       if (staging) {
         if (recorded) await rm(journal).catch(warn)

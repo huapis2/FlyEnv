@@ -6,7 +6,8 @@ import { LspController } from './Operation'
 
 export default reactiveBind(
   new LspController({
-    send: (method, id) => IPC.sendSensitive('app-fork:lsp', method, ...(id ? [id] : [])),
+    send: (method, argument) =>
+      IPC.sendSensitive('app-fork:lsp', method, ...(argument ? [argument] : [])),
     off: (key) => IPC.off(key),
     notice(type, name, detail) {
       ElMessage({

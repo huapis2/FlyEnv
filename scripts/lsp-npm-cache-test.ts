@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -42,7 +42,7 @@ try {
   assert.ok(address && typeof address !== 'string')
   registry = `http://127.0.0.1:${address.port}/`
   await writeFile(blocked, 'leave intact')
-  const installer = createInstaller({
+  const env = {
     PATH: process.env.PATH,
     SystemRoot: process.env.SystemRoot,
     HOME: base,
@@ -52,7 +52,8 @@ try {
     npm_config_registry: registry,
     npm_config_fetch_retries: '0',
     npm_config_update_notifier: 'false'
-  })
+  }
+  const installer = createInstaller(env)
   const manager = new LspManager(base, installer.install, installer.requirements)
   for (const action of ['install', 'update'] as const) {
     const result = await manager.change(action, id)
@@ -64,6 +65,21 @@ try {
       'node_modules',
       'package.json'
     ])
+  }
+  if (process.platform !== 'win32') {
+    // A version manager can expose node and npm as aliases of the same native or shell shim.
+    const tools = join(base, 'bin')
+    await mkdir(tools)
+    await writeFile(
+      join(tools, 'dispatcher'),
+      '#!/bin/sh\nPATH=${PATH#*:}\ncase "${0##*/}" in\n  node|npm) exec "${0##*/}" "$@" ;;\n  *) exit 42 ;;\nesac\n',
+      { mode: 0o755 }
+    )
+    await symlink('dispatcher', join(tools, 'node'))
+    await symlink('dispatcher', join(tools, 'npm'))
+    const aliases = createInstaller({ ...env, PATH: tools + ':' + env.PATH })
+    const throughShim = new LspManager(base, aliases.install, aliases.requirements)
+    assert.equal((await throughShim.change('update', id)).item.version, pkg.version)
   }
   fail = true
   await assert.rejects(manager.change('update', id), /installation failed \(E404\)/)

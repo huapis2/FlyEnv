@@ -1,8 +1,10 @@
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { chmod, mkdir } from 'node:fs/promises'
+import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { promisify } from 'node:util'
 import { createGunzip } from 'node:zlib'
 import axios from 'axios'
 import compressing from 'compressing'
@@ -11,6 +13,16 @@ import { assetName, type Progress, type ServerSpec } from './Catalog'
 
 const eclipse = 'https://download.eclipse.org/jdtls/milestones/'
 type Release = { tag_name: string; assets: { name?: string; digest?: string }[] }
+
+// JetBrains publishes standalone archives and checksums separately from its VSIX.
+export function kotlinAsset(tag: string, platform: string, arch: string) {
+  const version = /^kotlin-lsp\/v(\d+\.\d+\.\d+)$/.exec(tag)?.[1]
+  if (!version) throw new Error('Invalid Kotlin release tag')
+  const name = assetName('kotlin-lsp', version, platform, arch)
+  if (!name) throw new Error('No Kotlin release for this platform')
+  const url = `https://download.jetbrains.com/language-server/kotlin-server/${version}/${name}`
+  return { version, name, url }
+}
 
 export function releaseAsset(server: ServerSpec, release: Release) {
   const version = release.tag_name
@@ -48,6 +60,13 @@ async function metadata(server: ServerSpec) {
     const { data } = await client.get<Release>(
       `https://api.github.com/repos/${server.repository}/releases/latest`
     )
+    if (server.id === 'kotlin-lsp') {
+      const asset = kotlinAsset(data.tag_name, process.platform, process.arch)
+      const checksum = String((await client.get(asset.url + '.sha256')).data).trim()
+      const match = /^([a-f0-9]{64})\s+\*?(\S+)$/i.exec(checksum)
+      if (!match || match[2] !== asset.name) throw new Error('Invalid Kotlin checksum')
+      return { ...asset, hash: match[1] }
+    }
     return releaseAsset(server, data)
   }
   const version = latestMilestone((await client.get<string>(eclipse)).data)
@@ -70,7 +89,7 @@ export async function verifyDigest(file: string, expected: string) {
 }
 
 // Write only ordinary files/directories into an empty staging tree. Never materialize links.
-export async function extractArchive(file: string, dir: string, stripRoot = false) {
+export async function extractArchive(file: string, dir: string, id?: string) {
   if (file.endsWith('.gz') && !file.endsWith('.tar.gz')) {
     await pipeline(
       createReadStream(file),
@@ -80,9 +99,12 @@ export async function extractArchive(file: string, dir: string, stripRoot = fals
     return
   }
   const zipOptions = { source: file, yauzl: { decodeStrings: true, strictFileNames: true } }
-  const archive = file.endsWith('.zip')
-    ? new compressing.zip.UncompressStream(zipOptions)
-    : new compressing.tgz.UncompressStream({ source: file })
+  const kotlin = id === 'kotlin-lsp'
+  const stripRoot = id === 'clangd' || (kotlin && !file.endsWith('.win.zip'))
+  const archive =
+    file.endsWith('.zip') || (kotlin && file.endsWith('.sit'))
+      ? new compressing.zip.UncompressStream(zipOptions)
+      : new compressing.tgz.UncompressStream({ source: file })
   await new Promise<void>((resolve, reject) => {
     let failed = false
     archive.on('error', reject).on('finish', resolve)
@@ -95,15 +117,19 @@ export async function extractArchive(file: string, dir: string, stripRoot = fals
       ) => {
         const write = async () => {
           const parts = header.name.split('/').filter((part) => part && part !== '.')
-          if (
-            /^\/|[\\:\0]/.test(header.name) ||
-            parts.includes('..') ||
-            !['file', 'directory'].includes(header.type) ||
-            (header.mode & 0o170000) === 0o120000
-          ) {
+          if (/^\/|[\\:\0]/.test(header.name) || parts.includes('..')) {
             throw new Error('Invalid archive entry')
           }
           if (stripRoot) parts.shift()
+          const link = header.type === 'symlink' || (header.mode & 0o170000) === 0o120000
+          // The bundled JBR links each module's duplicate license back to java.base.
+          // Leave those links out, keeping the original documents and never following links.
+          if (kotlin && link && /^jbr\/(Contents\/Home\/)?legal\//.test(parts.join('/'))) {
+            stream.resume()
+            return
+          }
+          if (link || !['file', 'directory'].includes(header.type))
+            throw new Error('Invalid archive entry')
           const target = join(dir, ...parts)
           if (header.type === 'directory') {
             stream.resume()
@@ -132,7 +158,33 @@ export async function extractArchive(file: string, dir: string, stripRoot = fals
   })
 }
 
-export async function installRelease(server: ServerSpec, dir: string, progress: Progress) {
+// Extract only the verified archive's zls payload to stdout. tar never chooses a disk path.
+export async function extractZls(file: string, dir: string, tar?: string, path?: string) {
+  if (!tar) throw new Error('Missing tar')
+  const run = (flags: string) =>
+    promisify(execFile)(tar, [flags, file, 'zls'], {
+      encoding: 'buffer',
+      env: { PATH: path },
+      timeout: 90000,
+      maxBuffer: 96 * 1024 * 1024
+    }).catch(() => {
+      throw new Error('Cannot unpack zls. Check tar and xz support.')
+    })
+  // tar -O concatenates duplicate members and all files under a matching directory.
+  const listing = await run('-tf')
+  if (listing.stdout.toString() !== 'zls\n') throw new Error('Invalid zls archive')
+  const { stdout } = await run('-xOf')
+  if (!stdout.length) throw new Error('Empty zls executable')
+  await writeFile(join(dir, 'zls'), stdout, { flag: 'wx' })
+}
+
+export async function installRelease(
+  server: ServerSpec,
+  dir: string,
+  progress: Progress,
+  tar?: string,
+  path?: string
+) {
   progress('resolve')
   const { version, url, name, hash } = await metadata(server)
   const file = join(dirname(dir), name)
@@ -155,7 +207,8 @@ export async function installRelease(server: ServerSpec, dir: string, progress: 
   progress('checksum')
   await verifyDigest(file, hash)
   progress('extract')
-  await extractArchive(file, dir, server.id === 'clangd')
+  if (server.id === 'zls' && name.endsWith('.tar.xz')) await extractZls(file, dir, tar, path)
+  else await extractArchive(file, dir, server.id)
   if (process.platform !== 'win32') await chmod(join(dir, server.entries[0]), 0o755)
   return version
 }

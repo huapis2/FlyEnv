@@ -4,7 +4,7 @@ export type Response = { code: number; data?: unknown; msg?: string; outcome?: s
 type Dependencies = {
   send: (
     method: string,
-    id?: string
+    argument?: string
   ) => {
     key: string
     then: (callback: (key: string, response: Response) => void) => void
@@ -33,9 +33,13 @@ export class LspController {
   private scan = 0
   constructor(private readonly deps: Dependencies) {}
 
-  private request<T>(method: string, id?: string, progress?: (stage: string) => void): Promise<T> {
+  private request<T>(
+    method: string,
+    argument?: string,
+    progress?: (stage: string) => void
+  ): Promise<T> {
     return new Promise((resolve, reject) => {
-      const request = this.deps.send(method, id)
+      const request = this.deps.send(method, argument)
       let done = false
       const finish = () => {
         done = true
@@ -73,11 +77,12 @@ export class LspController {
     })
   }
 
-  async refresh() {
+  async refresh({ reloadPath = false } = {}) {
+    if (reloadPath && this.loading) return
     const token = ++this.scan
     this.loading = true
     try {
-      const items = await this.request<LspItem[]>('list')
+      const items = await this.request<LspItem[]>('list', reloadPath ? 'reloadPath' : undefined)
       if (token !== this.scan) return
       // A scan may run while another worker is replacing its installation.
       this.items = items.map((row) =>
@@ -103,7 +108,7 @@ export class LspController {
 
   async change(action: Action, row: LspItem) {
     const { id, name } = row
-    if (this.operations[id]?.active || row.status === 'unknown') return
+    if (row.source === 'sdk' || this.operations[id]?.active || row.status === 'unknown') return
     if (action === 'install' ? row.status !== 'missing' : !row.version) return
     if (action !== 'uninstall' && (row.unsupported || row.missing.length)) return
     this.operations[id] = { active: true, action, stages: [] }
@@ -111,7 +116,11 @@ export class LspController {
     try {
       const result = await this.request<ChangeResult>(action, id, (message) => {
         const [stage, value] = message.split(':')
-        if (!/^(download|resolve|checksum|extract|verify|publish|remove|go|npm)$/.test(stage))
+        if (
+          !/^(download|resolve|checksum|extract|verify|publish|remove|go|npm|gem|dotnet)$/.test(
+            stage
+          )
+        )
           return
         if (state.stages.at(-1) !== stage) state.stages = [...state.stages.slice(-11), stage]
         state.percent = value ? Number(value) : undefined

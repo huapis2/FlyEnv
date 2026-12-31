@@ -28,7 +28,11 @@ try {
       const { item } = await manager.change('install', id, progress)
       assert.equal(item.status, 'installed')
       assert.ok(item.commands.length)
-      assert.equal((await manager.list()).find((row) => row.id === id)?.version, item.version)
+      // A damaged installation can still have a valid receipt and version.
+      const scanned = (await manager.list()).find((row) => row.id === id)
+      assert.equal(scanned?.status, 'installed', id)
+      assert.equal(scanned.version, item.version, id)
+      assert.deepEqual(scanned.commands, item.commands, id)
       await manager.change('uninstall', id)
       assert.equal((await manager.list()).find((row) => row.id === id)?.status, 'missing')
       console.log(`${id} ${item.version}: installed, verified and removed`)

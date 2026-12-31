@@ -55,8 +55,13 @@ assert.deepEqual(actualDirectIpcIndexPages, legacyDirectIpcIndexPages)
 
 const lspPage = readFileSync(join(componentsDir, 'LSP/Index.vue'), 'utf8')
 const lspController = readFileSync(join(componentsDir, 'LSP/Controller.ts'), 'utf8')
+const lspOperation = readFileSync(join(componentsDir, 'LSP/Operation.ts'), 'utf8')
 assert.doesNotMatch(lspPage, /IPC\.|app-fork:|new LspController|defineStore\(/)
 assert.match(lspPage, /controller\.change\(/)
+assert.match(lspPage, /@click="controller\.refresh\(\{ reloadPath: true \}\)"/)
+assert.match(lspPage, /v-else-if="row\.source !== 'sdk'[^"]*" class="actions"/)
+assert.match(lspOperation, /if \(row\.source === 'sdk'[^\n]+return/)
+assert.doesNotMatch(lspPage + lspOperation, /node:child_process|process\.env\.PATH|node:fs/)
 assert.match(lspController, /reactiveBind\(\s*new LspController/)
 assert.match(lspController, /app-fork:lsp/)
 

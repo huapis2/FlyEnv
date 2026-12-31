@@ -16,7 +16,7 @@
         :loading="controller.loading"
         :title="t('common.action.refresh')"
         :aria-label="t('common.action.refresh')"
-        @click="controller.refresh()"
+        @click="controller.refresh({ reloadPath: true })"
       />
     </div>
     <el-alert v-if="controller.error" type="error" :closable="false" :title="controller.error" />
@@ -30,7 +30,8 @@
             >
             <p
               >{{ row.language
-              }}<span v-if="row.requires.length">
+              }}<span v-if="row.source === 'sdk'"> · {{ t('lsp.toolchain') }}</span>
+              <span v-else-if="row.requires.length">
                 · {{ t('lsp.requires', { tools: row.requires.join(' / ') }) }}</span
               ></p
             >
@@ -42,7 +43,7 @@
               >{{ controller.operations[row.id].percent }}%</span
             >
           </div>
-          <div v-else-if="row.status !== 'unknown'" class="actions">
+          <div v-else-if="row.source !== 'sdk' && row.status !== 'unknown'" class="actions">
             <el-button
               v-if="row.status === 'missing'"
               type="primary"
@@ -68,7 +69,9 @@
         <p v-if="tips[row.id]">{{ t(tips[row.id]) }}</p>
         <p v-if="row.unsupported" class="warning">{{ t('lsp.unsupported') }}</p>
         <p v-else-if="row.missing.length" class="warning">{{
-          t('lsp.need', { tools: row.missing.join(', ') })
+          t(row.source === 'sdk' ? 'lsp.needToolchain' : 'lsp.need', {
+            tools: row.missing.join(', ')
+          })
         }}</p>
         <p v-if="row.problem" class="error">{{ row.problem }}</p>
         <p v-if="controller.operations[row.id]?.error" class="error" role="alert">
@@ -117,18 +120,44 @@
   const tips: Record<string, string> = {
     'vscode-langservers-extracted': 'lsp.bundle',
     'vue-language-server': 'lsp.vue',
-    jdtls: 'lsp.java'
+    jdtls: 'lsp.java',
+    'ruby-lsp': 'lsp.ruby',
+    'csharp-ls': 'lsp.csharp',
+    fsautocomplete: 'lsp.fsharp'
   }
-  const matching = computed(() =>
-    controller.items.filter((row) =>
-      `${row.language} ${row.name} ${row.id}`
-        .toLowerCase()
-        .includes(query.value.trim().toLowerCase())
-    )
-  )
+  const normalize = (text: string) =>
+    text
+      .normalize('NFKC')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .replace(/ ?\/ ?/g, '/')
+  const matching = computed(() => {
+    const search = normalize(query.value)
+    if (!search) return controller.items
+    const languages = search.split('/').filter(Boolean)
+    if (!languages.length) return []
+    const terms = search.split(' ')
+    const exact: LspItem[] = []
+    const partial: LspItem[] = []
+    for (const row of controller.items) {
+      const language = normalize(row.language)
+      const aliases = language.split('/')
+      const fields = [language, normalize(row.name), normalize(row.id)]
+      if (fields.includes(search) || aliases.includes(search)) {
+        exact.push(row)
+      } else if (
+        (languages.length > 1 && languages.every((name) => aliases.includes(name))) ||
+        terms.every((term) => fields.some((field) => field.includes(term)))
+      ) {
+        partial.push(row)
+      }
+    }
+    return [...exact, ...partial]
+  })
   const groups = computed(() => ({
     all: matching.value,
-    installed: matching.value.filter((row) => !!row.version),
+    installed: matching.value.filter((row) => !!row.version || row.status === 'detected'),
     missing: matching.value.filter((row) => row.status === 'missing')
   }))
   const rows = computed(() => groups.value[filter.value])
@@ -254,7 +283,8 @@
       vertical-align: 2px;
       margin-right: 5px;
     }
-    .installed {
+    .installed,
+    .detected {
       color: var(--el-color-success);
     }
     .broken,
