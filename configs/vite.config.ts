@@ -102,8 +102,20 @@ const buildConfig: UserConfig = {
         entryFileNames: 'static/js/[name].[hash].js',
         chunkFileNames: 'static/js/[name].[hash].js',
         assetFileNames: 'static/[ext]/[name].[hash].[ext]',
-        manualChunks(id) {
+        manualChunks(id, { getModuleInfo }) {
           const normalizedId = id.replaceAll('\\', '/')
+          // Otherwise Rollup can put the common import helper inside Monaco,
+          // forcing every window to fetch the editor before its first render.
+          if (normalizedId === '\0vite/preload-helper.js') return 'preload-helper'
+          // Module metadata requests these icons together at startup.
+          if (
+            normalizedId.endsWith('.svg?raw') &&
+            getModuleInfo(id)?.dynamicImporters.some((source) =>
+              /\/src\/render\/components\/[^/]+\/Module\.ts$/.test(source.replaceAll('\\', '/'))
+            )
+          ) {
+            return 'module-icons'
+          }
           const elementLocale = normalizedId.match(/element-plus\/es\/locale\/lang\/([^/.]+)/)
           if (elementLocale) {
             return `element-plus-locale-${elementLocale[1]}`

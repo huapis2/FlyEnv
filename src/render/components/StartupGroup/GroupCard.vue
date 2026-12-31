@@ -1,28 +1,34 @@
 <template>
-  <el-card class="startup-group-card" shadow="hover">
+  <el-card class="startup-group-card" shadow="never">
     <template #header>
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex min-w-0 items-center gap-2">
-          <yb-icon
-            v-if="reorderEnabled"
-            class="startup-group-card-drag-handle h-5 w-5 flex-shrink-0 cursor-grab text-zinc-400 active:cursor-grabbing"
-            :svg="import('@/svg/handle.svg?raw')"
-          />
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span
-                class="inline-block h-3 w-3 rounded-full"
-                :style="{ backgroundColor: group.color || '#409eff' }"
-              ></span>
-              <strong class="truncate text-base">{{ group.name }}</strong>
-            </div>
-            <div v-if="group.description" class="mt-1 truncate text-xs text-zinc-500">
-              {{ group.description }}
-            </div>
-          </div>
+      <div class="flex items-center gap-3">
+        <yb-icon
+          v-if="reorderEnabled"
+          class="startup-group-card-drag-handle h-5 w-5 shrink-0 cursor-grab active:cursor-grabbing"
+          :svg="import('@/svg/handle.svg?raw')"
+        />
+        <span
+          class="group-icon"
+          :style="{ '--group-color': group.color || 'var(--el-color-primary)' }"
+        >
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="m3 8 9-4.5L21 8l-9 4.5L3 8Zm0 4 9 4.5 9-4.5M3 16l9 4.5 9-4.5"
+              stroke="currentColor"
+              stroke-width="1.65"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </span>
+        <div class="min-w-0 flex-1">
+          <h3 class="truncate" :title="group.name">{{ group.name }}</h3>
+          <p v-if="group.description" class="truncate" :title="group.description">
+            {{ group.description }}
+          </p>
         </div>
         <el-switch
-          class="flex-shrink-0 [--el-switch-on-color:var(--el-color-success)]"
+          :aria-label="group.name"
           :model-value="groupRunning"
           :disabled="groupDisabled"
           :before-change="groupBeforeChange"
@@ -30,36 +36,28 @@
       </div>
     </template>
 
-    <el-scrollbar v-if="group.items.length" height="248px">
-      <div class="flex flex-col gap-2 pr-2">
-        <div
-          v-for="item in group.items"
-          :key="item.id"
-          class="flex h-14 items-center justify-between gap-3 rounded border border-zinc-200 px-3 py-2 dark:border-zinc-700"
-        >
-          <div class="min-w-0 flex-1">
-            <div class="truncate text-sm font-medium">
-              {{ memberDisplayTitle(item) }}
-            </div>
-            <div class="mt-1 truncate text-xs text-zinc-500">
-              {{ memberPath(item) }}
-            </div>
+    <el-scrollbar v-if="group.items.length" max-height="260px">
+      <div v-for="({ item, title, path }, index) in members" :key="item.id" class="group-member">
+        <span class="member-order" aria-hidden="true">{{ index + 1 }}</span>
+        <div class="min-w-0 flex-1">
+          <div class="truncate text-sm font-medium" :title="title">
+            {{ title }}
           </div>
-          <el-switch
-            class="[--el-switch-on-color:var(--el-color-success)]"
-            :model-value="memberRunning(item)"
-            :disabled="StartupGroupManager.isMemberDisabled(group, item)"
-            :before-change="() => memberBeforeChange(item)"
-          />
+          <p class="truncate" :title="path">{{ path }}</p>
         </div>
+        <el-switch
+          size="small"
+          :aria-label="title"
+          :model-value="memberRunning(item)"
+          :disabled="StartupGroupManager.isMemberDisabled(group, item)"
+          :before-change="() => memberBeforeChange(item)"
+        />
       </div>
     </el-scrollbar>
-    <div v-else class="flex h-[248px] items-center text-sm text-zinc-400">
-      {{ I18nT('common.startupGroup.emptyMembers') }}
-    </div>
+    <p v-else class="py-6 text-center">{{ I18nT('common.startupGroup.emptyMembers') }}</p>
 
     <template #footer>
-      <div class="flex items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <el-tooltip
           :content="I18nT('common.startupGroup.defaultTooltip')"
           placement="top"
@@ -69,17 +67,21 @@
             {{ I18nT('common.startupGroup.default') }}
           </el-checkbox>
         </el-tooltip>
-        <div class="flex items-center gap-2">
+        <div class="card-actions">
           <el-tooltip :content="I18nT('common.action.edit')" placement="top">
-            <el-button :icon="Edit" size="small" circle @click="emit('edit', group)" />
+            <el-button
+              :icon="Edit"
+              circle
+              :aria-label="I18nT('common.action.edit')"
+              @click="emit('edit', group)"
+            />
           </el-tooltip>
           <el-tooltip :content="I18nT('common.action.delete')" placement="top">
             <el-button
               :icon="Delete"
-              size="small"
+              :aria-label="I18nT('common.action.delete')"
               circle
-              type="danger"
-              plain
+              class="delete"
               @click="emit('delete', group)"
             />
           </el-tooltip>
@@ -121,9 +123,13 @@
   )
   const defaultDisabled = computed(() => StartupGroupManager.busy || props.group.items.length === 0)
 
-  const memberPath = (item: StartupGroupItem) => StartupGroupManager.getMemberPath(item)
-  const memberDisplayTitle = (item: StartupGroupItem) =>
-    StartupGroupManager.getMemberDisplayTitle(item, I18nT('common.startupGroup.noRemark'))
+  const members = computed(() =>
+    props.group.items.map((item) => ({
+      item,
+      title: StartupGroupManager.getMemberDisplayTitle(item, I18nT('common.startupGroup.noRemark')),
+      path: StartupGroupManager.getMemberPath(item)
+    }))
+  )
   const memberRunning = (item: StartupGroupItem) => StartupGroupManager.isMemberRunning(item)
   const groupBeforeChange = () => {
     emit('group-change', props.group, !groupRunning.value)
@@ -139,10 +145,90 @@
 
 <style scoped lang="scss">
   .startup-group-card {
-    height: 100%;
+    display: flex;
+    flex-direction: column;
+    box-shadow: var(--flyenv-surface-shadow);
+    border-color: var(--el-border-color-light);
+    border-radius: 16px;
 
+    :deep(.el-card__header) {
+      padding: 18px;
+    }
     :deep(.el-card__body) {
-      min-height: 190px;
+      flex: 1;
+      padding: 0;
+    }
+    :deep(.el-card__footer) {
+      padding: 10px 18px;
+      background: var(--el-fill-color-lighter);
+    }
+
+    h3 {
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+    p,
+    .startup-group-card-drag-handle {
+      color: var(--el-text-color-secondary);
+      font-size: 12px;
+    }
+  }
+
+  .group-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    color: white;
+    background-color: var(--group-color);
+    background-image: linear-gradient(160deg, #ffffff40, #00000014);
+    box-shadow: inset 0 0 0 1px #0001;
+  }
+
+  .group-member {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 65px;
+    margin: 0 18px;
+
+    + .group-member {
+      border-top: 1px solid var(--el-border-color-lighter);
+    }
+  }
+
+  .member-order {
+    min-width: 24px;
+    padding-inline: 4px;
+    line-height: 24px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--el-text-color-secondary);
+    background: var(--el-fill-color-light);
+    border-radius: 7px;
+  }
+
+  .card-actions {
+    display: flex;
+    gap: 4px;
+    .el-button {
+      margin: 0;
+      background: transparent;
+      border: none;
+      color: var(--el-text-color-secondary);
+      &:hover {
+        color: var(--el-color-primary);
+        background: var(--el-color-primary-light-9);
+      }
+      &.delete:hover {
+        color: var(--el-color-danger);
+        background: var(--el-color-danger-light-9);
+      }
     }
   }
 </style>

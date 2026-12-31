@@ -1,11 +1,10 @@
 <template>
   <el-aside
-    width="280px"
     class="aside"
     :class="{ fold: !appStore.asideExpanded, expanded: appStore.asideExpanded }"
   >
     <div class="aside-inner">
-      <ul class="top-tool mt-3 pt-2" :style="topToolStyle as any">
+      <ul class="top-tool">
         <el-popover
           width="auto"
           :show-after="800"
@@ -69,7 +68,7 @@
           <li
             :class="{
               'opacity-40 cursor-not-allowed': !expandEnable,
-              'cursor-pointer hover:text-yellow-500': expandEnable
+              'cursor-pointer': expandEnable
             }"
             @click.stop="asideExpandChange"
           >
@@ -93,20 +92,7 @@
       <el-scrollbar>
         <ul class="menu top-menu" @mouseover="onMenuMouseOver" @mouseleave="onMenuMouseLeave">
           <template v-for="(item, _index) in allModule" :key="_index">
-            <div
-              :style="
-                {
-                  marginTop: _index === 0 ? '15px' : null
-                } as any
-              "
-              class="module-type flex items-center gap-3 pb-3 pl-1 text-sm mb-3 mt-5 text-zinc-600 dark:text-gray-300"
-            >
-              <span class="shrink-0">{{ item.label }}</span>
-              <span
-                aria-hidden="true"
-                class="h-px flex-1 bg-[var(--flyenv-sidebar-divider-color)]"
-              ></span>
-            </div>
+            <li class="module-type" role="presentation">{{ item.label }}</li>
             <template v-for="(i, _j) in item.sub" :key="_j">
               <template v-if="isCustomerModule(i)">
                 <CustomerModule :item="i" />
@@ -153,7 +139,7 @@
   import { AppModules } from '@/core/App'
   import { AppServiceModule, type AppServiceModuleItem } from '@/core/ASide'
   import { type AllAppModule, type AppModuleItem, AppModuleTypeList } from '@/core/type'
-  import { AsyncComponentShow } from '@/util/AsyncComponent'
+  import { showLog } from '@/components/AppLog/Panel'
   import {
     getGroupManagedTypeFlags,
     resolveGroupAutoStartAction,
@@ -207,15 +193,6 @@
 
   const currentPage = computed(() => {
     return appStore.currentPage
-  })
-
-  const topToolStyle = computed(() => {
-    if (window.Server.isMacOS) {
-      return null
-    }
-    return {
-      paddingTop: '11px'
-    }
   })
 
   const platformAppModules = computed(() => {
@@ -659,14 +636,6 @@
       deep: true
     }
   )
-
-  let LogVM: any
-  import('@/components/AppLog/log.vue').then((res) => {
-    LogVM = res.default
-  })
-  const showLog = () => {
-    AsyncComponentShow(LogVM).then()
-  }
 
   const appExit = () => {
     ElMessageBox.confirm(I18nT('aside.appExit') + '?', I18nT('host.warning'), {

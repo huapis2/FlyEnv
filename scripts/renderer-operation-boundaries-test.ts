@@ -53,6 +53,28 @@ const actualDirectIpcIndexPages = walk(componentsDir)
 
 assert.deepEqual(actualDirectIpcIndexPages, legacyDirectIpcIndexPages)
 
+const componentSource = (name: string) => readFileSync(join(componentsDir, name), 'utf8')
+const appLogPanel = componentSource('AppLog/Panel.ts')
+for (const file of ['Aside/Index.vue', 'AppLog/btn.vue']) {
+  const source = componentSource(file)
+  assert.match(source, /import \{ showLog \} from .*\/Panel'/)
+  assert.doesNotMatch(source, /import\(.*log\.vue|AsyncComponentShow\(/)
+}
+assert.match(appLogPanel, /if \(active\) return[\s\S]+await import\('\.\/log\.vue'\)/)
+assert.match(appLogPanel, /onVnodeUnmounted: release/)
+assert.doesNotMatch(appLogPanel, /await AsyncComponentShow|IPC\./)
+for (const [file, panel] of [
+  ['Main.vue', '@/components/Tools/Index.vue'],
+  ['Setup/Index.vue', './UIConfig/index.vue']
+]) {
+  const source = componentSource(file)
+  assert.ok(source.includes(`import('${panel}')`))
+  assert.ok(!source.includes(`from '${panel}'`))
+  assert.match(source, /<LazyPanel\b[^>]*:loader=/)
+}
+assert.doesNotMatch(componentSource('LazyPanel.vue'), /IPC\.|defineStore\(/)
+assert.doesNotMatch(componentSource('StartupGroup/Index.vue'), /IPC\.|app-fork:|defineStore\(/)
+
 const lspPage = readFileSync(join(componentsDir, 'LSP/Index.vue'), 'utf8')
 const lspController = readFileSync(join(componentsDir, 'LSP/Controller.ts'), 'utf8')
 const lspOperation = readFileSync(join(componentsDir, 'LSP/Operation.ts'), 'utf8')

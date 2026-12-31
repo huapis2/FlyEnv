@@ -2,8 +2,8 @@
   <el-dialog
     v-model="show"
     :title="group ? I18nT('common.startupGroup.edit') : I18nT('common.startupGroup.add')"
-    width="760px"
-    class="el-dialog-content-flex-1 h-[75%] dark:bg-[#1d2033]"
+    width="min(760px, 94vw)"
+    class="el-dialog-content-flex-1 h-[75%]"
     destroy-on-close
   >
     <div class="h-full overflow-hidden flex flex-col">

@@ -1,8 +1,8 @@
 <template>
   <el-dialog
     :model-value="true"
-    width="780px"
-    class="dark:bg-[#1d2033] el-dialog-content-flex-1 h-[600px] max-h-[75vh]"
+    width="min(780px, 94vw)"
+    class="el-dialog-content-flex-1 h-[600px] max-h-[75vh]"
     :show-close="false"
     :close-on-click-modal="false"
     :close-on-press-escape="false"

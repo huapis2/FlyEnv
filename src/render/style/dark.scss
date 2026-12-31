@@ -1,86 +1,33 @@
 html.dark {
-  --main-panel-bg-color: #282b3d;
-  --base-bg-color: #1d2033;
-  --base-bg-color-1: #32364a;
-  --base-bg-color-2: #474b60;
-  --base-color-white-07: rgba(255,255,255,0.7);
-  --flyenv-segmented-background: var(--base-bg-color-1);
-  --flyenv-segmented-border: rgba(255, 255, 255, 0.1);
+  --main-bg-color: #1c1c1e;
+  --main-panel-bg-color: #2c2c2e;
+  --base-bg-color: var(--main-bg-color);
+  --base-bg-color-1: #353538;
+  --base-bg-color-2: #424246;
+  --base-color-white-07: rgba(255, 255, 255, 0.7);
+  --flyenv-sidebar-bg: #252527;
+  --flyenv-sidebar-selection: #194879;
+  --flyenv-sidebar-accent: #b8deff;
+  --flyenv-switch-track: #545458;
+  --flyenv-surface-shadow: 0 1px 4px #0002;
+  --flyenv-segmented-background: #363639;
+  --flyenv-segmented-border: transparent;
   --flyenv-segmented-shadow: none;
-  --flyenv-segmented-active-shadow: none;
-
-  #app {
-    background: var(--base-bg-color);
-
-    #container {
-      background: var(--base-bg-color);
-
-      .aside {
-        background: rgba(40, 43, 61, 1.0);
-        color: rgba(255,255,255,0.7);
-
-        .top-tool {
-          border-bottom: 1px solid #242737;
-
-          svg {
-            &:hover {
-              color: #fdab1f;
-            }
-          }
-        }
-
-        .top-menu {
-          > li {
-            &:hover {
-              background-color: var(--base-bg-color-2);
-              backdrop-filter: blur(5px);
-            }
-
-            &.active {
-              background-color: var(--base-bg-color);
-              backdrop-filter: blur(5px);
-
-              svg {
-                color: #fff;
-              }
-            }
-          }
-
-          svg {
-            color: var(--base-color-white-07);
-          }
-
-          &::-webkit-scrollbar-thumb {
-            background-color: var(--base-bg-color-1);
-          }
-        }
-
-        .setup-menu {
-          border: none;
-
-          >li {
-            &:hover {
-              background-color: var(--base-bg-color-2);
-              backdrop-filter: blur(5px);
-            }
-
-            &.active {
-              background-color: var(--base-bg-color);
-              backdrop-filter: blur(5px);
-
-              svg {
-                color: #fff;
-              }
-            }
-          }
-
-          svg {
-            color: var(--base-color-white-07);
-          }
-        }
-      }
-    }
-  }
+  --flyenv-segmented-active: #606065;
+  --flyenv-segmented-active-shadow: 0 1px 4px #0003;
+  --el-color-primary: #409cff;
+  --el-bg-color: var(--main-panel-bg-color);
+  --el-bg-color-page: var(--main-bg-color);
+  --el-bg-color-overlay: #323235;
+  --el-fill-color-blank: var(--main-panel-bg-color);
+  --el-fill-color-light: #39393d;
+  --el-fill-color-lighter: #29292c;
+  --el-text-color-primary: #f5f5f7;
+  --el-text-color-regular: #e5e5ea;
+  --el-text-color-secondary: #aeaeb6;
+  --el-border-color: #4b4b50;
+  --el-border-color-light: #424246;
+  --el-border-color-lighter: #3d3d41;
 
   .el-card {
     --el-card-bg-color: var(--main-panel-bg-color);
@@ -96,7 +43,7 @@ html.dark {
     }
 
     .is-sorting {
-      --el-table-tr-bg-color: #32364a;
+      --el-table-tr-bg-color: var(--base-bg-color-1);
       filter: drop-shadow(0 0 5px rgba(60,60,60,0.5));
       position: relative;
       z-index: 1500;
@@ -112,32 +59,32 @@ html.dark {
   }
 
   .el-drawer {
-    background: #1d2033 !important;
-    background-color: #1d2033 !important;
+    background: var(--main-bg-color) !important;
+    background-color: var(--main-bg-color) !important;
 
     .el-drawer__body {
-      background: #1d2033 !important;
+      background: var(--main-bg-color) !important;
       padding: 0 !important;
 
       .host-vhost {
-        background: #1d2033;
+        background: var(--main-bg-color);
 
         .nav {
-          background: #282b3d;
+          background: var(--main-panel-bg-color);
           height: 55px;
         }
       }
 
       .host-edit:not(.tools) {
-        background: #1d2033;
+        background: var(--main-bg-color);
         .nav {
-          background: #282b3d;
+          background: var(--main-panel-bg-color);
         }
         .main-wapper {
           color: rgba(255, 255, 255, 0.7);
 
           .main {
-            background: #32364a;
+            background: var(--base-bg-color-1);
           }
 
           .input,
@@ -184,7 +131,7 @@ html.dark {
       }
 
       .host-logs {
-        background: #1d2033;
+        background: var(--main-bg-color);
         > .top-tab {
           > li {
             &:hover {
@@ -198,9 +145,9 @@ html.dark {
       }
 
       .php-extensions {
-        background: #1d2033;
+        background: var(--main-bg-color);
         .nav {
-          background: #282b3d;
+          background: var(--main-panel-bg-color);
         }
       }
     }
@@ -208,8 +155,8 @@ html.dark {
 
   .el-message-box {
     &.confirm-del {
-      background: #32364a;
-      border: 1px solid #32364a;
+      background: var(--base-bg-color-1);
+      border: 1px solid var(--base-bg-color-1);
       color: #fff;
       .el-message-box__message,
       .el-message-box__close {
@@ -302,21 +249,21 @@ html.dark {
 
   .el-dialog {
     &.host-link-dialog {
-      background: #1d2033;
+      background: var(--main-bg-color);
     }
 
     &.host-edit {
-      background: #1d2033;
+      background: var(--main-bg-color);
 
       .nav {
-        background: #282b3d;
+        background: var(--main-panel-bg-color);
       }
 
       .main-wapper {
         color: rgba(255, 255, 255, 0.7);
 
         .main {
-          background: #32364a;
+          background: var(--base-bg-color-1);
         }
 
         .input,
@@ -385,7 +332,7 @@ html.dark {
   }
 
   .main-right-panel {
-    color: rgba(255,255,255,0.7);
+    color: var(--el-text-color-primary);
 
     > .top-tab {
       .el-button-group>.el-button:not(:last-child) {
@@ -516,17 +463,17 @@ html.dark {
 
   .app-chat {
     .nav {
-      background: #282b3d;
+      background: var(--main-panel-bg-color);
     }
   }
 
   .app-ai-tool {
-    background: #32364a;
+    background: var(--base-bg-color-1);
   }
 
   .password-prompt {
-    background: #32364a !important;
-    border: 1px solid #32364a !important;
+    background: var(--base-bg-color-1) !important;
+    border: 1px solid var(--base-bg-color-1) !important;
     color: #fff !important;
     .el-message-box__message,
     .el-message-box__close {
@@ -535,7 +482,7 @@ html.dark {
   }
 
   .about-dialog {
-    background: #1d2033;
+    background: var(--main-bg-color);
 
     .el-dialog__title,
     .el-dialog__close {
@@ -563,7 +510,7 @@ html.dark {
     .main-wapper {
 
       >.file {
-        background: #32364a;
+        background: var(--base-bg-color-1);
       }
     }
   }
@@ -597,62 +544,6 @@ html.dark {
         > .content {
           > .text {
             background: #1aad19;
-          }
-        }
-      }
-    }
-  }
-}
-
-html.dark {
-  #app {
-    #container {
-      .aside {
-        .aside-inner {
-          .menu {
-            li {
-              svg {
-                color: rgba(255,255,255,0.5);
-              }
-
-              &.active {
-                svg {
-                  color: rgba(255,255,255,1);
-                }
-
-                .icon-block.run svg {
-                  color: #01cc74;
-                }
-              }
-            }
-          }
-        }
-
-        .setup-menu {
-          border: none;
-        }
-      }
-    }
-  }
-}
-
-@media (max-width: 960px) {
-  html.dark {
-    #app {
-      #container {
-        >.aside:not(.expanded) {
-          .menu {
-            padding: 0;
-
-            >li {
-              padding: 0;
-              border-radius: 0;
-            }
-          }
-
-          .setup-menu {
-            border: none;
-            padding: 0;
           }
         }
       }

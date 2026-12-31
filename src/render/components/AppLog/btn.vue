@@ -4,13 +4,5 @@
   </el-button>
 </template>
 <script lang="ts" setup>
-  import { AsyncComponentShow } from '@/util/AsyncComponent'
-
-  let LogVM: any
-  import('./log.vue').then((res) => {
-    LogVM = res.default
-  })
-  const showLog = () => {
-    AsyncComponentShow(LogVM).then()
-  }
+  import { showLog } from './Panel'
 </script>

@@ -1,17 +1,24 @@
 <template>
   <section class="soft-index-panel main-right-panel lsp-panel">
-    <header>
-      <h2>{{ t('lsp.title') }}</h2>
-      <p>{{ t('lsp.intro') }}</p>
+    <header class="panel-heading">
+      <div>
+        <h2>{{ t('lsp.title') }}</h2>
+        <p>{{ t('lsp.intro') }}</p>
+      </div>
     </header>
     <div class="toolbar">
-      <el-radio-group v-model="filter" :aria-label="t('common.label.status')">
+      <el-radio-group
+        v-model="filter"
+        class="panel-segments"
+        :aria-label="t('common.label.status')"
+      >
         <el-radio-button v-for="key in filters" :key="key" :value="key">
           {{ t(`lsp.${key}`) }} · {{ counts[key] }}
         </el-radio-button>
       </el-radio-group>
       <el-input v-model="query" clearable :prefix-icon="Search" :placeholder="t('lsp.search')" />
       <el-button
+        circle
         :icon="Refresh"
         :loading="controller.loading"
         :title="t('common.action.refresh')"
@@ -212,14 +219,7 @@
 <style scoped lang="scss">
   .lsp-panel {
     min-width: 0;
-    gap: 14px;
-    header {
-      padding-top: 10px;
-    }
-    h2 {
-      font-size: 20px;
-      font-weight: 600;
-    }
+    gap: 18px;
     p {
       font-size: 13px;
       line-height: 1.6;
@@ -247,11 +247,14 @@
       min-height: 160px;
       margin-bottom: 16px;
       border: 1px solid var(--el-border-color-lighter);
-      border-radius: 10px;
+      border-radius: 14px;
+      box-shadow: var(--flyenv-surface-shadow);
       background: var(--el-bg-color);
     }
     article {
-      padding: 14px 18px;
+      padding: 15px 20px;
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 83px;
     }
     article + article {
       border-top: 1px solid var(--el-border-color-lighter);
@@ -269,7 +272,11 @@
       color: var(--el-text-color-primary);
     }
     .status {
+      display: inline-block;
       font-size: 12px;
+      border-radius: 100px;
+      padding: 1px 8px;
+      background: var(--el-fill-color-light);
       margin-left: 10px;
       color: var(--el-text-color-secondary);
     }
@@ -285,7 +292,8 @@
     }
     .installed,
     .detected {
-      color: var(--el-color-success);
+      color: color-mix(in srgb, var(--el-color-success) 60%, var(--el-text-color-primary));
+      background: color-mix(in srgb, var(--el-color-success) 12%, transparent);
     }
     .broken,
     .unknown,
